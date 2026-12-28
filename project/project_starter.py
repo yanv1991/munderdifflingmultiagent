@@ -4,10 +4,14 @@ import os
 import time
 import dotenv
 import ast
+import difflib
+import json
+import re
 from sqlalchemy.sql import text
 from datetime import datetime, timedelta
 from typing import Dict, List, Union
 from sqlalchemy import create_engine, Engine
+from smolagents import OpenAIServerModel, ToolCallingAgent, tool
 
 # Create an SQLite database
 db_engine = create_engine("sqlite:///munder_difflin.db")
@@ -591,21 +595,526 @@ def search_quote_history(search_terms: List[str], limit: int = 5) -> List[Dict]:
 
 # Set up and load your env parameters and instantiate your model.
 
+dotenv.load_dotenv()
+
+MODEL_ID = "gpt-6-luna"
+API_BASE = "https://openai.vocareum.com/v1"
+
+# Business rules. These are assumptions: the project gives no supplier price list
+# and no discount table. If restocks cost the full list price, every discounted sale
+# that needs a restock would lose money, so we assume a supplier price below it.
+# Most past quotes that state a percentage use 10%, so that is the top discount.
+SUPPLIER_COST_RATIO = 0.75  # share of the list price that we pay suppliers
+BULK_DISCOUNT_TIERS = [(1000, 0.10), (100, 0.05)]  # (minimum units in the order, discount)
+
+# Everyday words that customers use for catalog items, for match_item.
+ITEM_SYNONYMS = {
+    "printer": "copy", "printing": "copy", "streamer": "streamers", "colorful": "colored",
+    "heavy": "heavyweight", "napkin": "napkins", "posters": "poster", "cups": "cup", "plates": "plate",
+}
+ALL_DATES = "9999-12-31"  # cutoff that includes restocks still on their way
+
+CATALOG = {item["item_name"]: item for item in paper_supplies}
+
+# The shared order record. Quotes are kept here, in code, so that the prices a
+# customer is charged are the calculated ones and not numbers retyped by a model.
+order_record = {"request_date": None, "quotes": {}}
+
+
+class NoStopOpenAIServerModel(OpenAIServerModel):
+    """OpenAI-compatible model that never sends `stop`, which gpt-6-luna rejects."""
+
+    def _prepare_completion_kwargs(self, *args, **kwargs):
+        completion_kwargs = super()._prepare_completion_kwargs(*args, **kwargs)
+        completion_kwargs.pop("stop", None)
+        return completion_kwargs
+
+
+def build_model() -> NoStopOpenAIServerModel:
+    """Create the course model from the key in the .env file."""
+    api_key = os.getenv("UDACITY_OPENAI_API_KEY")
+    if not api_key:
+        raise RuntimeError("UDACITY_OPENAI_API_KEY is not set. Add it to a .env file in this folder.")
+    return NoStopOpenAIServerModel(
+        model_id=MODEL_ID,
+        api_base=API_BASE,
+        api_key=api_key,
+        extra_body={"reasoning_effort": "none"},
+    )
+
 
 """Set up tools for your agents to use, these should be methods that combine the database functions above
  and apply criteria to them to ensure that the flow of the system is correct."""
 
 
+# Helpers shared by the tools (not visible to the agents)
+
+def start_order_record(request_date: str = None) -> None:
+    """Clear the shared order record before a new customer request."""
+    order_record["request_date"] = request_date
+    order_record["quotes"] = {}
+
+
+def validate_item(item_name: str) -> None:
+    """Raise a helpful error unless `item_name` is an exact catalog name."""
+    if item_name not in CATALOG:
+        close = difflib.get_close_matches(item_name, CATALOG, n=3, cutoff=0.4)
+        raise ValueError(f"'{item_name}' is not an exact catalog name. Closest names: {close or 'none'}.")
+
+
+def validate_quantity(quantity: int) -> None:
+    """Raise unless `quantity` is a positive whole number."""
+    if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
+        raise ValueError("Quantity must be a positive whole number of units.")
+
+
+def validate_request_date(request_date: str) -> None:
+    """Raise unless the date is YYYY-MM-DD and matches the request being handled."""
+    datetime.strptime(request_date, "%Y-%m-%d")
+    expected = order_record["request_date"]
+    if expected and request_date != expected:
+        raise ValueError(f"request_date must be {expected}, the date of this customer request.")
+
+
+def validate_need_by_date(need_by_date: str) -> None:
+    """Raise unless the date is YYYY-MM-DD, or empty when the customer gave none."""
+    if need_by_date:
+        datetime.strptime(need_by_date, "%Y-%m-%d")
+
+
+def units_in_stock(item_name: str, as_of_date: str) -> int:
+    """Units of an item in stock on a date."""
+    return int(get_stock_level(item_name, as_of_date)["current_stock"].iloc[0])
+
+
+def plan_line(item_name: str, quantity: int, request_date: str, need_by_date: str) -> Dict:
+    """Decide how one order line can be filled, without changing any data.
+
+    Units in stock are delivered on the request date. If there are too few, the
+    shortfall is ordered from the supplier and the whole line waits for it.
+
+    Returns:
+        Dict: status ('in_stock', 'restock' or 'not_possible'), units_to_order and delivery_date.
+    """
+    shortfall = max(0, quantity - units_in_stock(item_name, request_date))
+    delivery_date = get_supplier_delivery_date(request_date, shortfall) if shortfall else request_date
+    if need_by_date and delivery_date > need_by_date:
+        status = "not_possible"
+    else:
+        status = "restock" if shortfall else "in_stock"
+    return {"status": status, "units_to_order": shortfall, "delivery_date": delivery_date}
+
+
+def supplier_cost(item_name: str, units: int) -> float:
+    """What we pay a supplier for `units` of an item."""
+    return round(units * CATALOG[item_name]["unit_price"] * SUPPLIER_COST_RATIO, 2)
+
+
+def can_afford(item_name: str, units: int, request_date: str) -> bool:
+    """Whether cash covers a supplier order, after paying for restocks still on their way."""
+    cash = min(get_cash_balance(request_date), get_cash_balance(ALL_DATES))
+    return supplier_cost(item_name, units) <= cash
+
+
+def get_quote(quote_id: str) -> Dict:
+    """Fetch a quote from the shared order record."""
+    if quote_id not in order_record["quotes"]:
+        raise ValueError(f"Unknown quote '{quote_id}'. Known quotes: {list(order_record['quotes'])}.")
+    return order_record["quotes"][quote_id]
+
+
 # Tools for inventory agent
+
+@tool
+def match_item(description: str) -> str:
+    """Find the catalog items closest to a customer's wording, best match first.
+
+    The result is a list of candidates, not a decision. The product may not be sold at all.
+
+    Args:
+        description: The customer's wording for one item, such as "heavy cardstock (white)".
+    """
+    def words_of(value):
+        words = re.findall(r"[a-z0-9]+", value.lower())
+        return {ITEM_SYNONYMS.get(word, word) for word in words}
+
+    wanted = words_of(description)
+
+    def score(name):
+        words = words_of(name)
+        # "paper" is in most names, so it only breaks ties between better matches.
+        shared = len((wanted & words) - {"paper"}) + 0.1 * ("paper" in wanted & words)
+        return shared + difflib.SequenceMatcher(None, description.lower(), name.lower()).ratio()
+
+    best = sorted(CATALOG, key=score, reverse=True)[:6]
+    return json.dumps([{"item_name": name, "unit_price": CATALOG[name]["unit_price"]} for name in best])
+
+
+@tool
+def list_inventory(request_date: str) -> str:
+    """List every item in stock on a date, with its units. Items not listed have no stock.
+
+    Args:
+        request_date: Date of the customer request, YYYY-MM-DD.
+    """
+    validate_request_date(request_date)
+    stock = get_all_inventory(request_date)
+    return json.dumps({name: int(units) for name, units in stock.items()})
+
+
+@tool
+def check_stock(item_name: str, quantity: int, request_date: str, need_by_date: str) -> str:
+    """Check whether a quantity of one item can be delivered by the need-by date.
+
+    Args:
+        item_name: Exact catalog name.
+        quantity: Units needed. Paper is counted in sheets; one ream is 500 sheets.
+        request_date: Date of the customer request, YYYY-MM-DD.
+        need_by_date: Date the customer needs delivery, YYYY-MM-DD, or an empty string if none was given.
+    """
+    validate_item(item_name)
+    validate_quantity(quantity)
+    validate_request_date(request_date)
+    validate_need_by_date(need_by_date)
+    plan = plan_line(item_name, quantity, request_date, need_by_date)
+    return json.dumps({"item_name": item_name, "quantity": quantity, **plan})
+
+
+@tool
+def get_delivery_date(quantity: int, request_date: str) -> str:
+    """Estimate when a new supplier order placed on the request date would arrive.
+
+    Args:
+        quantity: Units to order from the supplier.
+        request_date: Date the supplier order is placed, YYYY-MM-DD.
+    """
+    validate_quantity(quantity)
+    validate_request_date(request_date)
+    return get_supplier_delivery_date(request_date, quantity)
+
+
+@tool
+def check_cash(item_name: str, quantity: int, request_date: str) -> str:
+    """Check whether the company can pay for a supplier order. Internal information only.
+
+    Args:
+        item_name: Exact catalog name.
+        quantity: Units to order from the supplier.
+        request_date: Date the supplier order is placed, YYYY-MM-DD.
+    """
+    validate_item(item_name)
+    validate_quantity(quantity)
+    validate_request_date(request_date)
+    return "Affordable" if can_afford(item_name, quantity, request_date) else "Not affordable"
+
+
+@tool
+def order_restock(quote_id: str) -> str:
+    """Buy the units that a quote is short of, and top stocked items back up to their minimum level.
+
+    Safe to call for any quote: it buys nothing when nothing is needed, and it works once per quote.
+
+    Args:
+        quote_id: The quote id returned by price_order, such as Q1.
+    """
+    quote = get_quote(quote_id)
+    if quote["restocked"]:
+        return f"Restocking for {quote_id} was already done."
+    quote["restocked"] = True
+
+    today = quote["request_date"]
+    minimums = pd.read_sql("SELECT item_name, min_stock_level FROM inventory", db_engine)
+    minimums = dict(zip(minimums["item_name"], minimums["min_stock_level"]))
+    actions = []
+
+    # The shortfall is bought and sold on the request date. The customer is promised the
+    # supplier's delivery date. Customer orders come before top-ups in their claim on cash.
+    for line in quote["lines"]:
+        item = line["item_name"]
+        units = plan_line(item, line["quantity"], today, quote["need_by_date"])["units_to_order"]
+        if units == 0:
+            continue
+        if not can_afford(item, units, today):
+            actions.append(f"{item}: could not restock {units} units, not enough cash.")
+            continue
+        create_transaction(item, "stock_orders", units, supplier_cost(item, units), today)
+        actions.append(f"{item}: ordered {units} units for this order.")
+
+    # A top-up is dated on its arrival, so nobody can sell those units before they arrive.
+    # Items outside the inventory table have no minimum level and are bought per order.
+    for line in quote["lines"]:
+        item = line["item_name"]
+        if item not in minimums or units_in_stock(item, today) < line["quantity"]:
+            continue
+        left_after_sale = units_in_stock(item, ALL_DATES) - line["quantity"]
+        units = int(minimums[item]) - left_after_sale
+        if units > 0 and can_afford(item, units, today):
+            arrival = get_supplier_delivery_date(today, units)
+            create_transaction(item, "stock_orders", units, supplier_cost(item, units), arrival)
+            actions.append(f"{item}: topped up to its minimum with {units} units, arriving {arrival}.")
+
+    return "\n".join(actions) or "No restocking was needed."
 
 
 # Tools for quoting agent
 
+@tool
+def search_past_quotes(search_terms: list[str]) -> str:
+    """Find earlier quotes for similar orders, to use as a reference for tone and discount.
+
+    Args:
+        search_terms: One to three short keywords, such as an item or event, for example ["cardstock", "ceremony"].
+    """
+    matches = search_quote_history(search_terms, limit=3)
+    if not matches:
+        # The starter search needs every term to match, so fall back to one term at a time.
+        for term in search_terms:
+            matches = search_quote_history([term], limit=3)
+            if matches:
+                break
+    return json.dumps([
+        {key: match[key] for key in ("original_request", "total_amount", "quote_explanation", "order_size")}
+        for match in matches
+    ]) if matches else "No similar quotes found."
+
+
+@tool
+def price_order(items: list[dict], request_date: str, need_by_date: str) -> str:
+    """Calculate a quote with the bulk discount and save it under a quote id.
+
+    Lines that cannot be delivered by the need-by date are left out and listed as not_quoted.
+
+    Args:
+        items: Order lines, each like {"item_name": "A4 paper", "quantity": 500}, with exact catalog names.
+        request_date: Date of the customer request, YYYY-MM-DD.
+        need_by_date: Date the customer needs delivery, YYYY-MM-DD, or an empty string if none was given.
+    """
+    validate_request_date(request_date)
+    validate_need_by_date(need_by_date)
+    if not items:
+        raise ValueError("Give at least one order line.")
+
+    # Merge repeated items so that each is checked against stock once.
+    quantities = {}
+    for line in items:
+        validate_item(line.get("item_name", ""))
+        validate_quantity(line.get("quantity"))
+        quantities[line["item_name"]] = quantities.get(line["item_name"], 0) + line["quantity"]
+
+    lines, not_quoted = [], []
+    for item, quantity in quantities.items():
+        plan = plan_line(item, quantity, request_date, need_by_date)
+        if plan["status"] == "not_possible":
+            not_quoted.append({
+                "item_name": item,
+                "quantity": quantity,
+                "reason": f"earliest delivery is {plan['delivery_date']}, after {need_by_date}",
+            })
+        else:
+            lines.append({"item_name": item, "quantity": quantity, "delivery_date": plan["delivery_date"]})
+
+    if not lines:
+        return json.dumps({"quote_id": None, "lines": [], "not_quoted": not_quoted})
+
+    total_units = sum(line["quantity"] for line in lines)
+    discount = next((rate for minimum, rate in BULK_DISCOUNT_TIERS if total_units >= minimum), 0.0)
+    for line in lines:
+        line["unit_price"] = CATALOG[line["item_name"]]["unit_price"]
+        line["line_total"] = round(line["quantity"] * line["unit_price"] * (1 - discount), 2)
+
+    quote_id = f"Q{len(order_record['quotes']) + 1}"
+    order_record["quotes"][quote_id] = {
+        "request_date": request_date,
+        "need_by_date": need_by_date,
+        "lines": lines,
+        "restocked": False,
+        "booked": None,
+    }
+    return json.dumps({
+        "quote_id": quote_id,
+        "lines": lines,
+        "total_units": total_units,
+        "list_price_total": round(sum(line["quantity"] * line["unit_price"] for line in lines), 2),
+        "bulk_discount": f"{discount:.0%}",
+        "total": round(sum(line["line_total"] for line in lines), 2),
+        "not_quoted": not_quoted,
+    })
+
 
 # Tools for ordering agent
 
+@tool
+def record_sale(quote_id: str) -> str:
+    """Book every line of a quote as a sale at the quoted price, after rechecking stock.
+
+    Args:
+        quote_id: The quote id returned by price_order, such as Q1.
+    """
+    quote = get_quote(quote_id)
+    if quote["booked"] is not None:
+        return f"{quote_id} is already booked. Do not book it again."
+    if any(other["booked"] for other in order_record["quotes"].values()):
+        raise ValueError("Another quote for this customer request is already booked.")
+
+    booked, not_booked = [], []
+    for line in quote["lines"]:
+        if units_in_stock(line["item_name"], quote["request_date"]) < line["quantity"]:
+            not_booked.append({"item_name": line["item_name"], "reason": "stock could not be secured"})
+            continue
+        create_transaction(
+            line["item_name"], "sales", line["quantity"], line["line_total"], quote["request_date"]
+        )
+        booked.append(line)
+
+    if booked:
+        quote["booked"] = booked
+    return json.dumps({
+        "quote_id": quote_id,
+        "booked": booked,
+        "total_charged": round(sum(line["line_total"] for line in booked), 2),
+        "not_booked": not_booked,
+    })
+
+
+@tool
+def finance_report(request_date: str) -> str:
+    """Summarize cash and stock value after booking. Internal information only.
+
+    Args:
+        request_date: Date of the customer request, YYYY-MM-DD.
+    """
+    validate_request_date(request_date)
+    report = generate_financial_report(request_date)
+    return json.dumps({
+        key: round(float(report[key]), 2) for key in ("cash_balance", "inventory_value", "total_assets")
+    })
+
 
 # Set up your agents and create an orchestration agent that will manage them.
+
+INVENTORY_INSTRUCTIONS = """You are the inventory specialist of the Munder Difflin paper company.
+
+When asked to check an order:
+1. Call match_item for each item the customer describes and pick the exact catalog name.
+   - Match on the product. Ignore color, and treat a size as covered when the catalog item names no size
+     (A3 matte paper is "Matte paper"). Plain printer or copy paper is "A4 paper" when A4 is asked for,
+     otherwise "Standard copy paper".
+   - If an item names a size the catalog does not sell (plain A3 paper), or a product it does not sell
+     (balloons, tickets, cardboard), report it as "not sold". Never substitute a different product.
+   - Convert reams to sheets: 1 ream = 500 sheets. If a pack or box size is unknown, report it as
+     "pack size needed" and do not guess.
+2. Call check_stock once for each matched item.
+3. Report each line with the customer's wording, exact catalog name, units, status and delivery date.
+
+When asked to restock for a quote id, call order_restock with that id and report the result.
+For a general question about what is in stock, call list_inventory.
+Use get_delivery_date and check_cash only for questions about a possible supplier order."""
+
+QUOTE_INSTRUCTIONS = """You are the quote specialist of the Munder Difflin paper company.
+
+1. Call search_past_quotes with one to three keywords from the order.
+2. Call price_order once, with every line you were given, the request date and the need-by date.
+3. Report the quote id, each line with units, unit price and line total, the discount, the total,
+   the delivery dates and any not_quoted lines with their reasons. Add one or two friendly sentences
+   that explain the bulk discount, in the style of the past quotes.
+
+Use only the numbers from price_order. Never calculate or change a price yourself."""
+
+FULFILLMENT_INSTRUCTIONS = """You are the fulfillment specialist of the Munder Difflin paper company.
+
+1. Call record_sale once with the quote id you were given. It rechecks stock itself. Use check_stock only to
+   explain a line that it did not book.
+2. Call finance_report to confirm the books after the sale.
+3. Report the booked lines, the total charged, the delivery dates and any line that was not booked with its reason.
+
+Report a sale only if record_sale confirms it."""
+
+ORDER_DESK_INSTRUCTIONS = """You run the order desk of the Munder Difflin paper company. You coordinate three
+specialists and write the reply to the customer. The specialists cannot see the customer's message or each
+other's reports, so put everything they need in the task: items, units, request date and need-by date as YYYY-MM-DD.
+
+For an order, work through these steps in sequence, one specialist at a time:
+1. inventory_agent: check every requested item.
+2. quote_agent: price only the lines that are in_stock or restock. Pass exact catalog names and units.
+3. inventory_agent: restock for the quote id. Do this for every quote.
+4. fulfillment_agent: book the quote id.
+5. final_answer: the reply to the customer.
+
+A customer who places an order has accepted our list prices less the bulk discount, so book it without asking.
+If no line can be filled, skip steps 2 to 4. If the customer asks only about stock, use step 1 and reply.
+If the customer asks only for a quote, use steps 1 and 2 and reply without booking.
+
+The reply is plain text. Include each booked item with units, price and delivery date, the discount and why it
+applies, and the total. For each item that was not filled, give the reason and, where possible, the earliest
+delivery date. Mention a size or color that the catalog item does not specify. Never mention cash balances, supplier costs,
+margins, stock values, internal errors or the names of agents and tools."""
+
+
+def build_order_desk(model) -> ToolCallingAgent:
+    """Create the three specialists and the Order Desk agent that manages them."""
+    # One tool thread keeps database writes in order.
+    shared = {"model": model, "max_tool_threads": 1, "verbosity_level": 1}
+    inventory_agent = ToolCallingAgent(
+        name="inventory_agent",
+        description="Matches items to the catalog, checks stock and delivery dates, and restocks for a quote id.",
+        tools=[match_item, list_inventory, check_stock, get_delivery_date, check_cash, order_restock],
+        instructions=INVENTORY_INSTRUCTIONS,
+        max_steps=10,
+        **shared,
+    )
+    quote_agent = ToolCallingAgent(
+        name="quote_agent",
+        description="Prices order lines with the bulk discount and returns a quote id.",
+        tools=[search_past_quotes, price_order],
+        instructions=QUOTE_INSTRUCTIONS,
+        max_steps=6,
+        **shared,
+    )
+    fulfillment_agent = ToolCallingAgent(
+        name="fulfillment_agent",
+        description="Books the sale for a quote id after rechecking stock.",
+        tools=[check_stock, record_sale, finance_report],
+        instructions=FULFILLMENT_INSTRUCTIONS,
+        max_steps=6,
+        **shared,
+    )
+    return ToolCallingAgent(
+        name="order_desk",
+        description="Coordinates the specialists and replies to the customer.",
+        tools=[],
+        managed_agents=[inventory_agent, quote_agent, fulfillment_agent],
+        instructions=ORDER_DESK_INSTRUCTIONS,
+        max_steps=10,
+        **shared,
+    )
+
+
+def booking_summary() -> str:
+    """Describe what was really booked for this request, straight from the order record."""
+    booked = [line for quote in order_record["quotes"].values() for line in quote["booked"] or []]
+    if not booked:
+        return "Order record: no items were booked."
+    lines = [
+        f"- {line['quantity']} x {line['item_name']}: ${line['line_total']:.2f}, delivery by {line['delivery_date']}"
+        for line in booked
+    ]
+    total = sum(line["line_total"] for line in booked)
+    return "\n".join(["Order record:", *lines, f"Total charged: ${total:.2f}"])
+
+
+def handle_customer_request(order_desk: ToolCallingAgent, request: str, request_date: str) -> str:
+    """Run one customer request through the agents and return the text reply.
+
+    The booking summary is added by code, so the customer always sees what was
+    really booked even if the model words its reply badly or a call fails.
+    """
+    start_order_record(request_date)
+    try:
+        reply = str(order_desk.run(request))
+    except Exception as e:
+        print(f"ERROR: request could not be completed: {e}")
+        reply = "We're sorry, we could not finish processing your request. Our team will follow up with you."
+    return f"{reply}\n\n{booking_summary()}"
 
 
 # Run your test scenarios by writing them here. Make sure to keep track of them.
@@ -613,7 +1122,7 @@ def search_quote_history(search_terms: List[str], limit: int = 5) -> List[Dict]:
 def run_test_scenarios():
     
     print("Initializing Database...")
-    init_database()
+    init_database(db_engine)
     try:
         quote_requests_sample = pd.read_csv("quote_requests_sample.csv")
         quote_requests_sample["request_date"] = pd.to_datetime(
@@ -631,13 +1140,7 @@ def run_test_scenarios():
     current_cash = report["cash_balance"]
     current_inventory = report["inventory_value"]
 
-    ############
-    ############
-    ############
-    # INITIALIZE YOUR MULTI AGENT SYSTEM HERE
-    ############
-    ############
-    ############
+    order_desk = build_order_desk(build_model())
 
     results = []
     for idx, row in quote_requests_sample.iterrows():
@@ -652,15 +1155,7 @@ def run_test_scenarios():
         # Process request
         request_with_date = f"{row['request']} (Date of request: {request_date})"
 
-        ############
-        ############
-        ############
-        # USE YOUR MULTI AGENT SYSTEM TO HANDLE THE REQUEST
-        ############
-        ############
-        ############
-
-        # response = call_your_multi_agent_system(request_with_date)
+        response = handle_customer_request(order_desk, request_with_date, request_date)
 
         # Update state
         report = generate_financial_report(request_date)

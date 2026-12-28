@@ -1,0 +1,137 @@
+BEAVER'S CHOICE PAPER COMPANY (MUNDER DIFFLIN): MULTI-AGENT ORDER SYSTEM
+Design notes for project_starter.py. The diagram is in workflow_diagram.png.
+
+
+1. WHAT THE SYSTEM DOES
+
+A customer writes in plain text. The system finds the matching products, checks
+stock and delivery dates, prices the order with a bulk discount, restocks if
+needed, books the sale and replies in plain text. It uses four agents (the limit
+is five), built with smolagents.
+
+
+2. AGENTS AND TOOLS
+
+Order Desk (orchestrator)
+  Reads the request, calls the specialists in order and writes the reply.
+  It has no database tools, so it cannot change stock or prices.
+
+Inventory agent
+  match_item          catalog names closest to the customer's wording
+  list_inventory      everything in stock on a date       get_all_inventory
+  check_stock         can this line arrive in time?       get_stock_level, get_supplier_delivery_date
+  get_delivery_date   arrival of a new supplier order     get_supplier_delivery_date
+  check_cash          can we pay for a supplier order?    get_cash_balance
+  order_restock       buys the shortfall and top-ups      create_transaction ("stock_orders")
+
+Quote agent
+  search_past_quotes  similar earlier quotes              search_quote_history
+  price_order         prices, discount and total          new code
+
+Fulfillment agent
+  check_stock         as above
+  record_sale         books the quoted lines              create_transaction ("sales")
+  finance_report      cash and stock value after booking  generate_financial_report
+
+The right-hand column is the starter helper that each tool uses. The other two
+helpers, init_database and generate_sample_inventory, set up the data for a run.
+
+
+3. HOW ONE ORDER MOVES THROUGH
+
+  1. The Order Desk reads the items, quantities, request date and need-by date.
+  2. The Inventory agent marks each line in_stock, restock or not_possible.
+  3. The Quote agent prices the lines that can be delivered and gets a quote id.
+  4. The Inventory agent restocks for that quote id.
+  5. The Fulfillment agent books that quote id.
+  6. The Order Desk replies with prices, discount, dates and a reason for each
+     line that was not filled.
+
+A stock question stops after step 2. A request for a quote only stops after step 3.
+
+
+4. DESIGN DECISIONS
+
+The model chooses, the code calculates.
+  Language models are good at reading "A4 matte sheets" as "Matte paper" and poor
+  at arithmetic. Prices, discounts, dates and stock checks are therefore Python.
+
+Agents pass a quote id, not prices.
+  price_order saves the quote in a shared order record. Restocking and booking
+  take only its id, so no agent can alter a price while passing it on.
+  A quote can be booked only once.
+
+The booking summary is written by code.
+  Each reply ends with an "Order record" taken from what was really booked. If the
+  model words something wrongly, or a call fails, the record is still right.
+
+Restocks.
+  If stock is short, the system orders exactly the shortfall. This purchase and the
+  sale are dated on the request date, and the customer is told the supplier's
+  delivery date. If the sale takes an item below its minimum level, a top-up is
+  also ordered. It is dated on its arrival, so it cannot be sold too early.
+  Only 18 of the 46 catalog items are kept in the inventory table. The others are
+  bought per order and have no minimum level.
+
+Why some orders are refused.
+  Suppliers need 0 days for up to 10 units, 1 day for up to 100, 4 days for up to
+  1,000 and 7 days above that. A line that would arrive after the need-by date is
+  refused with its earliest date. So are products we do not sell, such as balloons.
+  The rest of the order is still filled.
+
+What stays private.
+  Replies never mention cash, supplier cost, stock value or internal errors.
+
+
+5. ASSUMPTIONS
+
+  - Suppliers charge 75% of our list price (SUPPLIER_COST_RATIO). The project gives
+    no supplier price. The starter data values opening stock at the full list price,
+    but restocking at that price would lose money on every discounted sale.
+  - The bulk discount is 5% from 100 units and 10% from 1,000 units in an order
+    (BULK_DISCOUNT_TIERS). Most past quotes that state a percentage use 10%.
+  - One ream is 500 sheets, and list prices are per sheet. Some past quotes price
+    a ream like a single sheet. We did not copy that.
+  - A customer who places an order accepts our quote, because the test script sends
+    one message per customer.
+  - Customers accept part of an order when the rest cannot be filled.
+  - Delivery from our own stock is on the request date.
+
+
+6. STARTER CODE CHANGES
+
+run_test_scenarios() called init_database() without its required db_engine
+argument, which stops the script. It now passes db_engine. The helper functions
+are unchanged.
+
+
+7. HOW TO RUN IT
+
+  cd project
+  pip install -r requirements.txt        (Python 3.10 or later)
+  Create a file named .env that contains: UDACITY_OPENAI_API_KEY=your_key
+  python project_starter.py
+
+This writes test_results.csv. Never commit the .env file.
+
+
+8. EVALUATION
+
+TO DO: the sample requests have not been run with the course model yet, so there
+is no test_results.csv. Fill in this section from that file:
+  - how many of the 20 requests were filled fully, filled in part, or refused
+  - which requests changed the cash balance
+  - what worked well and what did not
+
+So far, only automated tests have been run. They cover the tools, and one scripted
+order that passes through all four agents with a stand-in for the language model.
+
+
+9. POSSIBLE IMPROVEMENTS
+
+  1. Ask before booking. A second message could let the customer confirm the quote,
+     or choose between a smaller order and a later delivery.
+  2. Restock from demand. Minimum levels are fixed. Past sales could set them, so
+     that popular items such as A4 paper run short less often.
+  3. Set discounts by margin. The discount could depend on what each item costs us
+     and how much of it is in stock, not only on the number of units.
