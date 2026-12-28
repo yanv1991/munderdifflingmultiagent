@@ -618,7 +618,7 @@ CATALOG = {item["item_name"]: item for item in paper_supplies}
 
 # The shared order record. Quotes are kept here, in code, so that the prices a
 # customer is charged are the calculated ones and not numbers retyped by a model.
-order_record = {"request_date": None, "quotes": {}}
+order_record = {"request_date": None, "quotes": {}, "refused": {}}
 
 
 class NoStopOpenAIServerModel(OpenAIServerModel):
@@ -653,6 +653,7 @@ def start_order_record(request_date: str = None) -> None:
     """Clear the shared order record before a new customer request."""
     order_record["request_date"] = request_date
     order_record["quotes"] = {}
+    order_record["refused"] = {}  # item name -> reason it cannot be delivered in time
 
 
 def validate_item(item_name: str) -> None:
@@ -710,10 +711,90 @@ def supplier_cost(item_name: str, units: int) -> float:
     return round(units * CATALOG[item_name]["unit_price"] * SUPPLIER_COST_RATIO, 2)
 
 
-def can_afford(item_name: str, units: int, request_date: str) -> bool:
-    """Whether cash covers a supplier order, after paying for restocks still on their way."""
-    cash = min(get_cash_balance(request_date), get_cash_balance(ALL_DATES))
-    return supplier_cost(item_name, units) <= cash
+def refuse_late_line(item_name: str, quantity: int, delivery_date: str, need_by_date: str) -> str:
+    """Remember why a line cannot be filled, and return the reason for the customer."""
+    reason = (
+        f"{quantity} units could arrive on {delivery_date} at the earliest, "
+        f"which is after the requested date of {need_by_date}"
+    )
+    order_record["refused"][item_name] = reason
+    return reason
+
+
+def merge_order_lines(items: List[Dict]) -> Dict[str, int]:
+    """Validate order lines and add up repeated items, so each is checked against stock once."""
+    if not items:
+        raise ValueError("Give at least one order line.")
+    quantities = {}
+    for line in items:
+        validate_item(line.get("item_name", ""))
+        validate_quantity(line.get("quantity"))
+        quantities[line["item_name"]] = quantities.get(line["item_name"], 0) + line["quantity"]
+    return quantities
+
+
+def bulk_discount(total_units: int) -> tuple:
+    """Return the discount rate for an order and a sentence that explains it.
+
+    Every quote mentions the bulk discount: the one applied, or where the first one starts.
+    """
+    for minimum, rate in BULK_DISCOUNT_TIERS:
+        if total_units >= minimum:
+            return rate, f"{rate:.0%} bulk discount applied, because the order has {minimum:,} units or more"
+    minimum, rate = BULK_DISCOUNT_TIERS[-1]
+    return 0.0, f"No bulk discount yet. A {rate:.0%} discount starts at {minimum} units in one order"
+
+
+def buy_from_supplier(item_name: str, units: int, transaction_date: str) -> bool:
+    """Record a supplier order if cash covers it. Returns whether it was placed."""
+    cost = supplier_cost(item_name, units)
+    # ALL_DATES also subtracts top-ups that are on their way but not yet paid for.
+    if cost > get_cash_balance(ALL_DATES):
+        return False
+    create_transaction(item_name, "stock_orders", units, cost, transaction_date)
+    return True
+
+
+def buy_shortfalls(quote: Dict) -> List[str]:
+    """Buy the units a quote is short of.
+
+    The shortfall is bought and sold on the request date. The customer is promised
+    the supplier's delivery date.
+    """
+    actions = []
+    for line in quote["lines"]:
+        item = line["item_name"]
+        plan = plan_line(item, line["quantity"], quote["request_date"], quote["need_by_date"])
+        units = plan["units_to_order"]
+        if units and buy_from_supplier(item, units, quote["request_date"]):
+            actions.append(f"{item}: ordered {units} units for this order.")
+        elif units:
+            actions.append(f"{item}: could not secure {units} units from the supplier.")
+    return actions
+
+
+def buy_top_ups(quote: Dict) -> List[str]:
+    """Order enough to bring items back to their minimum level after the sale.
+
+    A top-up is dated on its arrival, so nobody can sell those units before they arrive.
+    Items outside the inventory table have no minimum level and are bought per order.
+    """
+    today = quote["request_date"]
+    inventory = pd.read_sql("SELECT item_name, min_stock_level FROM inventory", db_engine)
+    minimums = dict(zip(inventory["item_name"], inventory["min_stock_level"]))
+    actions = []
+    for line in quote["lines"]:
+        item = line["item_name"]
+        if item not in minimums or units_in_stock(item, today) < line["quantity"]:
+            continue
+        left_after_sale = units_in_stock(item, ALL_DATES) - line["quantity"]
+        units = int(minimums[item]) - left_after_sale
+        if units <= 0:
+            continue
+        arrival = get_supplier_delivery_date(today, units)
+        if buy_from_supplier(item, units, arrival):
+            actions.append(f"{item}: topped up to its minimum with {units} units, arriving {arrival}.")
+    return actions
 
 
 def get_quote(quote_id: str) -> Dict:
@@ -776,8 +857,17 @@ def check_stock(item_name: str, quantity: int, request_date: str, need_by_date: 
     validate_quantity(quantity)
     validate_request_date(request_date)
     validate_need_by_date(need_by_date)
+    stock = get_stock_level(item_name, request_date)
     plan = plan_line(item_name, quantity, request_date, need_by_date)
-    return json.dumps({"item_name": item_name, "quantity": quantity, **plan})
+    result = {
+        "item_name": item_name,
+        "quantity": quantity,
+        "units_in_stock": int(stock["current_stock"].iloc[0]),
+        **plan,
+    }
+    if plan["status"] == "not_possible":
+        result["reason"] = refuse_late_line(item_name, quantity, plan["delivery_date"], need_by_date)
+    return json.dumps(result)
 
 
 @tool
@@ -794,18 +884,18 @@ def get_delivery_date(quantity: int, request_date: str) -> str:
 
 
 @tool
-def check_cash(item_name: str, quantity: int, request_date: str) -> str:
+def check_cash(item_name: str, quantity: int) -> str:
     """Check whether the company can pay for a supplier order. Internal information only.
 
     Args:
         item_name: Exact catalog name.
         quantity: Units to order from the supplier.
-        request_date: Date the supplier order is placed, YYYY-MM-DD.
     """
     validate_item(item_name)
     validate_quantity(quantity)
-    validate_request_date(request_date)
-    return "Affordable" if can_afford(item_name, quantity, request_date) else "Not affordable"
+    # ALL_DATES also subtracts top-ups that are on their way but not yet paid for.
+    cash = get_cash_balance(ALL_DATES)
+    return "Affordable" if supplier_cost(item_name, quantity) <= cash else "Not affordable"
 
 
 @tool
@@ -822,37 +912,8 @@ def order_restock(quote_id: str) -> str:
         return f"Restocking for {quote_id} was already done."
     quote["restocked"] = True
 
-    today = quote["request_date"]
-    minimums = pd.read_sql("SELECT item_name, min_stock_level FROM inventory", db_engine)
-    minimums = dict(zip(minimums["item_name"], minimums["min_stock_level"]))
-    actions = []
-
-    # The shortfall is bought and sold on the request date. The customer is promised the
-    # supplier's delivery date. Customer orders come before top-ups in their claim on cash.
-    for line in quote["lines"]:
-        item = line["item_name"]
-        units = plan_line(item, line["quantity"], today, quote["need_by_date"])["units_to_order"]
-        if units == 0:
-            continue
-        if not can_afford(item, units, today):
-            actions.append(f"{item}: could not restock {units} units, not enough cash.")
-            continue
-        create_transaction(item, "stock_orders", units, supplier_cost(item, units), today)
-        actions.append(f"{item}: ordered {units} units for this order.")
-
-    # A top-up is dated on its arrival, so nobody can sell those units before they arrive.
-    # Items outside the inventory table have no minimum level and are bought per order.
-    for line in quote["lines"]:
-        item = line["item_name"]
-        if item not in minimums or units_in_stock(item, today) < line["quantity"]:
-            continue
-        left_after_sale = units_in_stock(item, ALL_DATES) - line["quantity"]
-        units = int(minimums[item]) - left_after_sale
-        if units > 0 and can_afford(item, units, today):
-            arrival = get_supplier_delivery_date(today, units)
-            create_transaction(item, "stock_orders", units, supplier_cost(item, units), arrival)
-            actions.append(f"{item}: topped up to its minimum with {units} units, arriving {arrival}.")
-
+    # Customer orders come before top-ups in their claim on cash.
+    actions = buy_shortfalls(quote) + buy_top_ups(quote)
     return "\n".join(actions) or "No restocking was needed."
 
 
@@ -891,24 +952,14 @@ def price_order(items: list[dict], request_date: str, need_by_date: str) -> str:
     """
     validate_request_date(request_date)
     validate_need_by_date(need_by_date)
-    if not items:
-        raise ValueError("Give at least one order line.")
-
-    # Merge repeated items so that each is checked against stock once.
-    quantities = {}
-    for line in items:
-        validate_item(line.get("item_name", ""))
-        validate_quantity(line.get("quantity"))
-        quantities[line["item_name"]] = quantities.get(line["item_name"], 0) + line["quantity"]
-
     lines, not_quoted = [], []
-    for item, quantity in quantities.items():
+    for item, quantity in merge_order_lines(items).items():
         plan = plan_line(item, quantity, request_date, need_by_date)
         if plan["status"] == "not_possible":
             not_quoted.append({
                 "item_name": item,
                 "quantity": quantity,
-                "reason": f"earliest delivery is {plan['delivery_date']}, after {need_by_date}",
+                "reason": refuse_late_line(item, quantity, plan["delivery_date"], need_by_date),
             })
         else:
             lines.append({"item_name": item, "quantity": quantity, "delivery_date": plan["delivery_date"]})
@@ -917,23 +968,17 @@ def price_order(items: list[dict], request_date: str, need_by_date: str) -> str:
         return json.dumps({"quote_id": None, "lines": [], "not_quoted": not_quoted})
 
     total_units = sum(line["quantity"] for line in lines)
-    discount = next((rate for minimum, rate in BULK_DISCOUNT_TIERS if total_units >= minimum), 0.0)
+    discount, discount_note = bulk_discount(total_units)
     for line in lines:
         line["unit_price"] = CATALOG[line["item_name"]]["unit_price"]
         line["line_total"] = round(line["quantity"] * line["unit_price"] * (1 - discount), 2)
-
-    # Every quote mentions the bulk discount: the one applied, or where the first one starts.
-    if discount:
-        discount_note = f"{discount:.0%} bulk discount applied for ordering {total_units} units"
-    else:
-        minimum, rate = BULK_DISCOUNT_TIERS[-1]
-        discount_note = f"No bulk discount yet. A {rate:.0%} discount starts at {minimum} units in one order"
 
     quote_id = f"Q{len(order_record['quotes']) + 1}"
     order_record["quotes"][quote_id] = {
         "request_date": request_date,
         "need_by_date": need_by_date,
         "lines": lines,
+        "discount_note": discount_note,
         "restocked": False,
         "booked": None,
     }
@@ -1030,10 +1075,10 @@ Use only the numbers from price_order. Never calculate or change a price yoursel
 
 FULFILLMENT_INSTRUCTIONS = """You are the fulfillment specialist of the Munder Difflin paper company.
 
-1. Call record_sale once with the quote id you were given. It rechecks stock itself. Use check_stock only to
-   explain a line that it did not book.
+1. Call record_sale once with the quote id you were given. It rechecks stock itself.
 2. Call finance_report to confirm the books after the sale.
 3. Report the booked lines, the total charged, the delivery dates and any line that was not booked with its reason.
+   Leave the finance figures out of your report.
 
 Report a sale only if record_sale confirms it."""
 
@@ -1081,7 +1126,7 @@ def build_order_desk(model) -> ToolCallingAgent:
     fulfillment_agent = ToolCallingAgent(
         name="fulfillment_agent",
         description="Books the sale for a quote id after rechecking stock.",
-        tools=[check_stock, record_sale, finance_report],
+        tools=[record_sale, finance_report],
         instructions=FULFILLMENT_INSTRUCTIONS,
         max_steps=6,
         **shared,
@@ -1098,16 +1143,26 @@ def build_order_desk(model) -> ToolCallingAgent:
 
 
 def booking_summary() -> str:
-    """Describe what was really booked for this request, straight from the order record."""
-    booked = [line for quote in order_record["quotes"].values() for line in quote["booked"] or []]
-    if not booked:
-        return "Order record: no items were booked."
-    lines = [
-        f"- {line['quantity']} x {line['item_name']}: ${line['line_total']:.2f}, delivery by {line['delivery_date']}"
-        for line in booked
-    ]
-    total = sum(line["line_total"] for line in booked)
-    return "\n".join(["Order record:", *lines, f"Total charged: ${total:.2f}"])
+    """Describe what was booked or refused, and why, straight from the order record."""
+    summary = ["Order record"]
+    booked_items = set()
+    for quote in order_record["quotes"].values():
+        if not quote["booked"]:
+            continue
+        for line in quote["booked"]:
+            booked_items.add(line["item_name"])
+            summary.append(
+                f"- Booked: {line['quantity']} x {line['item_name']}, "
+                f"${line['line_total']:.2f}, delivery by {line['delivery_date']}"
+            )
+        summary.append(f"Total charged: ${sum(line['line_total'] for line in quote['booked']):.2f}")
+        summary.append(f"Pricing: {quote['discount_note']}.")
+    if not booked_items:
+        summary.append("No items were booked.")
+    for item, reason in order_record["refused"].items():
+        if item not in booked_items:
+            summary.append(f"- Not filled: {item}. {reason}.")
+    return "\n".join(summary)
 
 
 def handle_customer_request(order_desk: ToolCallingAgent, request: str, request_date: str) -> str:

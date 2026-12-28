@@ -85,13 +85,15 @@ def test_line_that_would_arrive_late_is_not_quoted():
     result = quote(("A4 paper", 10000), ("Cardstock", 100), need_by="2025-04-05")
     assert [line["item_name"] for line in result["lines"]] == ["Cardstock"]
     assert "2025-04-08" in result["not_quoted"][0]["reason"]
+    summary = ps.booking_summary()
+    assert "No items were booked" in summary and "Not filled: A4 paper. 10000 units" in summary
     assert quote(("A4 paper", 10000), need_by="2025-04-05")["quote_id"] is None
 
 
 def test_unaffordable_restock_is_not_sold():
     ps.create_transaction("Cardstock", "stock_orders", 0, ps.get_cash_balance(DAY) - 10, DAY)
     result = quote(("A4 paper", 5000))
-    assert "not enough cash" in ps.order_restock(result["quote_id"])
+    assert "could not secure" in ps.order_restock(result["quote_id"])
     booked = json.loads(ps.record_sale(result["quote_id"]))
     assert booked["booked"] == [] and booked["not_booked"]
 
@@ -171,11 +173,12 @@ def test_order_passes_through_all_four_agents():
     ])
     reply = ps.handle_customer_request(ps.build_order_desk(model), "500 sheets of A4", DAY)
     assert reply.startswith("Thank you for your order.")
-    assert "500 x A4 paper: $23.75, delivery by 2025-04-05" in reply
+    assert "500 x A4 paper, $23.75, delivery by 2025-04-05" in reply
+    assert "5% bulk discount applied" in reply
 
 
 def test_failed_model_call_is_reported_without_a_false_booking():
     order_desk = ps.build_order_desk(ScriptedModel([RuntimeError("service down")]))
     reply = ps.handle_customer_request(order_desk, "500 sheets of A4", DAY)
     assert "service down" not in reply
-    assert "no items were booked" in reply
+    assert "No items were booked" in reply

@@ -22,15 +22,15 @@ Inventory agent
   check_stock         can this line arrive in time?       get_stock_level, get_supplier_delivery_date
   get_delivery_date   arrival of a new supplier order     get_supplier_delivery_date
   check_cash          can we pay for a supplier order?    get_cash_balance
-  order_restock       buys the shortfall and top-ups      create_transaction ("stock_orders")
+  order_restock       buys the shortfall and top-ups      create_transaction ("stock_orders"), get_cash_balance,
+                                                          get_stock_level, get_supplier_delivery_date
 
 Quote agent
   search_past_quotes  similar earlier quotes              search_quote_history
-  price_order         prices, discount and total          new code
+  price_order         prices, discount and total          get_stock_level, get_supplier_delivery_date
 
 Fulfillment agent
-  check_stock         as above
-  record_sale         books the quoted lines              create_transaction ("sales")
+  record_sale         rechecks stock, books the sale      create_transaction ("sales"), get_stock_level
   finance_report      cash and stock value after booking  generate_financial_report
 
 The right-hand column is the starter helper that each tool uses. The other two
@@ -52,6 +52,21 @@ A stock question stops after step 2. A request for a quote only stops after step
 
 4. DESIGN DECISIONS
 
+Why these four agents.
+  Each specialist owns one decision: what we can deliver, what it costs, and what
+  is booked. Only the Inventory agent records purchases and only the Fulfillment
+  agent records sales, so their responsibilities do not overlap. Restocking stays
+  with inventory because it needs the same stock and delivery facts. A fifth agent
+  for it would only repeat those checks.
+
+Why one orchestrator instead of agents calling each other.
+  Every handoff passes through the Order Desk, so there is one place to follow an
+  order and one agent that talks to the customer. The cost is extra model calls.
+
+Why smolagents.
+  An agent can be given other agents to manage, which is exactly this design, and
+  a tool is an ordinary Python function with type hints and a docstring.
+
 The model chooses, the code calculates.
   Language models are good at reading "A4 matte sheets" as "Matte paper" and poor
   at arithmetic. Prices, discounts, dates and stock checks are therefore Python.
@@ -62,8 +77,9 @@ Agents pass a quote id, not prices.
   A quote can be booked only once.
 
 The booking summary is written by code.
-  Each reply ends with an "Order record" taken from what was really booked. If the
-  model words something wrongly, or a call fails, the record is still right.
+  Each reply ends with an "Order record" of what was really booked, the discount and
+  why it applies, and why a line could not arrive in time. If the model words
+  something wrongly, or a call fails, the record is still right.
 
 Restocks.
   If stock is short, the system orders exactly the shortfall. This purchase and the
