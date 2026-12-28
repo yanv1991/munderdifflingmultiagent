@@ -46,7 +46,9 @@ def test_sale_from_stock_changes_cash_and_stock_once():
 
 
 def test_discount_follows_total_units():
-    assert quote(("Cardstock", 99))["bulk_discount"] == "0%"
+    small = quote(("Cardstock", 99))
+    assert small["bulk_discount"] == "0%"
+    assert "starts at 100 units" in small["discount_note"]
     assert quote(("Cardstock", 100))["bulk_discount"] == "5%"
     assert quote(("Cardstock", 500), ("Colored paper", 500))["bulk_discount"] == "10%"
 

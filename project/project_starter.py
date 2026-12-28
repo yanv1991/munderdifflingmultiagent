@@ -922,6 +922,13 @@ def price_order(items: list[dict], request_date: str, need_by_date: str) -> str:
         line["unit_price"] = CATALOG[line["item_name"]]["unit_price"]
         line["line_total"] = round(line["quantity"] * line["unit_price"] * (1 - discount), 2)
 
+    # Every quote mentions the bulk discount: the one applied, or where the first one starts.
+    if discount:
+        discount_note = f"{discount:.0%} bulk discount applied for ordering {total_units} units"
+    else:
+        minimum, rate = BULK_DISCOUNT_TIERS[-1]
+        discount_note = f"No bulk discount yet. A {rate:.0%} discount starts at {minimum} units in one order"
+
     quote_id = f"Q{len(order_record['quotes']) + 1}"
     order_record["quotes"][quote_id] = {
         "request_date": request_date,
@@ -936,6 +943,7 @@ def price_order(items: list[dict], request_date: str, need_by_date: str) -> str:
         "total_units": total_units,
         "list_price_total": round(sum(line["quantity"] * line["unit_price"] for line in lines), 2),
         "bulk_discount": f"{discount:.0%}",
+        "discount_note": discount_note,
         "total": round(sum(line["line_total"] for line in lines), 2),
         "not_quoted": not_quoted,
     })
@@ -1014,7 +1022,7 @@ QUOTE_INSTRUCTIONS = """You are the quote specialist of the Munder Difflin paper
 
 1. Call search_past_quotes with one to three keywords from the order.
 2. Call price_order once, with every line you were given, the request date and the need-by date.
-3. Report the quote id, each line with units, unit price and line total, the discount, the total,
+3. Report the quote id, each line with units, unit price and line total, the discount_note, the total,
    the delivery dates and any not_quoted lines with their reasons. Add one or two friendly sentences
    that explain the bulk discount, in the style of the past quotes.
 
@@ -1044,8 +1052,8 @@ A customer who places an order has accepted our list prices less the bulk discou
 If no line can be filled, skip steps 2 to 4. If the customer asks only about stock, use step 1 and reply.
 If the customer asks only for a quote, use steps 1 and 2 and reply without booking.
 
-The reply is plain text. Include each booked item with units, price and delivery date, the discount and why it
-applies, and the total. For each item that was not filled, give the reason and, where possible, the earliest
+The reply is plain text. Include each booked item with units, price and delivery date, the total, and the
+discount and why it applies, or the quantity at which a discount starts. For each item that was not filled, give the reason and, where possible, the earliest
 delivery date. Mention a size or color that the catalog item does not specify. Never mention cash balances, supplier costs,
 margins, stock values, internal errors or the names of agents and tools."""
 

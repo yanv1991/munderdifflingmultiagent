@@ -90,6 +90,7 @@ What stays private.
     but restocking at that price would lose money on every discounted sale.
   - The bulk discount is 5% from 100 units and 10% from 1,000 units in an order
     (BULK_DISCOUNT_TIERS). Most past quotes that state a percentage use 10%.
+    A smaller quote says at what quantity the discount starts.
   - One ream is 500 sheets, and list prices are per sheet. Some past quotes price
     a ream like a single sheet. We did not copy that.
   - A customer who places an order accepts our quote, because the test script sends
