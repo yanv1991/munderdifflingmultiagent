@@ -124,7 +124,7 @@ Weaknesses
     17, 18 and 19) were only partly filled for this reason.
 
 
-9. POSSIBLE IMPROVEMENTS
+8. POSSIBLE IMPROVEMENTS
 
   1. Make item matching consistent. The code could prefer the plainest item that is
      in stock, and offer a heavier or special version only when the customer asks for
