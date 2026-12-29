@@ -1,13 +1,11 @@
-BEAVER'S CHOICE PAPER COMPANY (MUNDER DIFFLIN): MULTI-AGENT ORDER SYSTEM
-Design notes for project_starter.py. The diagram is in workflow_diagram.png.
+Design notes
 
 
 1. WHAT THE SYSTEM DOES
 
 A customer writes in plain text. The system finds the matching products, checks
 stock and delivery dates, prices the order with a bulk discount, restocks if
-needed, books the sale and replies in plain text. It uses four agents (the limit
-is five), built with smolagents.
+needed, books the sale and replies in plain text. It uses four agents, built with smolagents.
 
 
 2. AGENTS AND TOOLS
@@ -32,9 +30,6 @@ Quote agent
 Fulfillment agent
   record_sale         rechecks stock, books the sale      create_transaction ("sales"), get_stock_level
   finance_report      cash and stock value after booking  generate_financial_report
-
-The right-hand column is the starter helper that each tool uses. The other two
-helpers, init_database and generate_sample_inventory, set up the data for a run.
 
 
 3. HOW ONE ORDER MOVES THROUGH
@@ -61,46 +56,13 @@ Why these four agents.
 
 Why one orchestrator instead of agents calling each other.
   Every handoff passes through the Order Desk, so there is one place to follow an
-  order and one agent that talks to the customer. The cost is extra model calls.
-
-Why smolagents.
-  An agent can be given other agents to manage, which is exactly this design, and
-  a tool is an ordinary Python function with type hints and a docstring.
-
-The model chooses, the code calculates.
-  Language models are good at reading "A4 matte sheets" as "Matte paper" and poor
-  at arithmetic. Prices, discounts, dates and stock checks are therefore Python.
-
-Agents pass a quote id, not prices.
-  price_order saves the quote in a shared order record. Restocking and booking
-  take only its id, so no agent can alter a price while passing it on.
-  A quote can be booked only once, and only after the restock step.
-
-Agents cannot stop halfway.
-  The quote agent cannot finish without a quote if a line can be delivered. The
-  Order Desk is reminded once if it replies before booking such a line.
-
-The booking summary is written by code.
-  Each reply ends with an "Order record" of what was really booked, the discount and
-  why it applies, and why a line could not arrive in time. If the model words
-  something wrongly, or a call fails, the record is still right.
-
-Restocks.
-  If stock is short, the system orders exactly the shortfall. This purchase and the
-  sale are dated on the request date, and the customer is told the supplier's
-  delivery date. If the sale takes an item below its minimum level, a top-up is
-  also ordered. It is dated on its arrival, so it cannot be sold too early.
-  Only 18 of the 46 catalog items are kept in the inventory table. The others are
-  bought per order and have no minimum level.
+  order and one agent that talks to the customer.
 
 Why some orders are refused.
   Suppliers need 0 days for up to 10 units, 1 day for up to 100, 4 days for up to
   1,000 and 7 days above that. A line that would arrive after the need-by date is
   refused with its earliest date. So are products we do not sell, such as balloons.
   The rest of the order is still filled.
-
-What stays private.
-  Replies never mention cash, supplier cost, stock value or internal errors.
 
 
 5. ASSUMPTIONS
@@ -111,10 +73,6 @@ What stays private.
   - The bulk discount is 5% from 100 units and 10% from 1,000 units in an order
     (BULK_DISCOUNT_TIERS). Most past quotes that state a percentage use 10%.
     A smaller quote says at what quantity the discount starts.
-  - One ream is 500 sheets, and list prices are per sheet. Some past quotes price
-    a ream like a single sheet. We did not copy that.
-  - A customer who places an order accepts our quote, because the test script sends
-    one message per customer.
   - Customers accept part of an order when the rest cannot be filled.
   - Delivery from our own stock is on the request date.
 
@@ -126,17 +84,7 @@ argument, which stops the script. It now passes db_engine. The helper functions
 are unchanged.
 
 
-7. HOW TO RUN IT
-
-  cd project
-  pip install -r requirements.txt        (Python 3.10 or later)
-  Create a file named .env that contains: UDACITY_OPENAI_API_KEY=your_key
-  python project_starter.py
-
-This writes test_results.csv. Never commit the .env file.
-
-
-8. EVALUATION
+7. EVALUATION
 
 These results are in test_results.csv: one run of all 20 sample requests with
 gpt-6-luna.
@@ -174,15 +122,6 @@ Weaknesses
   - Deadlines close to the request date lead to many partial orders, because larger
     restocks take four to seven days. All four requests from April 13 to 15 (16,
     17, 18 and 19) were only partly filled for this reason.
-
-What an earlier run taught us
-  In a first run, 500 reams were priced as 500 sheets, 50 packets of envelopes were
-  sold as 50 envelopes, one order was dropped before it was quoted, and one customer
-  was asked a question instead of being served. Instructions in a prompt were not
-  enough, so these rules moved into code: check_stock converts reams and refuses
-  packs of unknown size, price_order accepts only quantities that were checked, and
-  agents are sent back if they stop too early. In the final run all four requests
-  (3, 9, 6 and 20) were handled correctly.
 
 
 9. POSSIBLE IMPROVEMENTS
