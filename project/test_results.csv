@@ -1,104 +1,111 @@
 request_id,request_date,cash_balance,inventory_value,response
-1,2025-04-01,45121.45,4875.3,"Your order has been booked:
+1,2025-04-01,45106.1,4900.299999999999,"Your order has been booked. Delivery is scheduled for 2025-04-01:
 
-- Glossy paper — 200 sheets at $0.20 each: $38.00. Delivery: April 1, 2025.
-- Cardstock — 100 sheets at $0.15 each: $14.25. Delivery: April 1, 2025.
-- Colored paper — 100 sheets at $0.10 each: $9.50. Delivery: April 1, 2025.
+Glossy paper — 200 units at $0.20 each; $38.00.
+250 gsm cardstock — 100 units at $0.30 each; $28.50; delivery 2025-04-02.
+Bright-colored paper — 100 units at $0.12 each; $11.40; delivery 2025-04-02.
 
-Total: $61.75, including a 5% bulk discount ($3.25). The discount applies because the order contains 100 or more units.
-
-Note: The catalog item names do not specify A4 size for glossy paper, heaviness or white color for cardstock, or an assortment of colors for colored paper.
+Total: $77.90. The 5% bulk discount applies because the order meets the 100-unit threshold. All items are scheduled to arrive before your April 15 need-by date.
 
 Order record
 - Booked: 200 x Glossy paper, $38.00, delivery by 2025-04-01
-- Booked: 100 x Cardstock, $14.25, delivery by 2025-04-01
-- Booked: 100 x Colored paper, $9.50, delivery by 2025-04-01
-Total charged: $61.75
+- Booked: 100 x 250 gsm cardstock, $28.50, delivery by 2025-04-02
+- Booked: 100 x Bright-colored paper, $11.40, delivery by 2025-04-02
+Total charged: $77.90
 Pricing: 5% bulk discount applied, because the order has 100 units or more."
-2,2025-04-03,45149.45,4875.3,"Your order is booked:
+2,2025-04-03,45134.1,4900.299999999999,"Your order is booked:
 
-- Poster paper — 500 sheets at $0.25 per sheet; $118.75. Delivery: April 7, 2025.
-- Party streamers — 300 rolls at $0.05 per roll; $14.25. Delivery: April 7, 2025.
+Poster paper — 500 sheets, $118.75, delivery April 7, 2025.
+Party streamers — 300 rolls, $14.25, delivery April 7, 2025.
+Total: $133.00, including a 5% bulk discount, which applies to orders of 100 or more units.
 
-Total: $133.00. A 5% bulk discount applies because the combined quantity of 800 units exceeds the 100-unit threshold.
-
-The requested 200 balloons could not be filled because balloons are not available in our catalog. The poster paper catalog listing does not specify a color or size; the party streamers listing does not specify a color or roll/pack size.
+The 200 balloons could not be filled because they are not available in our catalog. The poster paper catalog listing does not specify color, so we can’t confirm that it meets the colorful-paper requirement.
 
 Order record
 - Booked: 500 x Poster paper, $118.75, delivery by 2025-04-07
 - Booked: 300 x Party streamers, $14.25, delivery by 2025-04-07
 Total charged: $133.00
 Pricing: 5% bulk discount applied, because the order has 100 units or more."
-3,2025-04-04,45237.65,4861.7,"Your order is confirmed. The following items are scheduled to arrive before your April 15, 2025 deadline:
+3,2025-04-04,46719.3,4886.699999999999,"Your order is confirmed:
 
-- A4 paper: 10,000 sheets at $0.05 per sheet — $450.00; delivery April 11, 2025.
-- Standard copy paper: 500 reams at $0.04 per ream — $18.00; delivery April 8, 2025. The catalog item does not specify a paper size or color.
+A4 paper — 10,000 sheets, $450.00; delivery scheduled for 2025-04-11.
+Standard copy paper (printer paper) — 250,000 sheets (equivalent to 500 reams), $9,000.00; delivery scheduled for 2025-04-11.
 
-Total: $468.00. The quoted prices include a 10% bulk discount, which applies to orders of 1,000 units or more.
+Total: $9,450.00. A 10% bulk discount was applied because the order exceeds the 1,000-unit discount threshold. Both items are scheduled to arrive before your April 15, 2025 deadline.
 
-The 5,000 sheets of A3 paper could not be filled because no matching A3 paper is listed in the catalog; no delivery date is available for that item.
+A3 paper — 5,000 sheets could not be ordered because it is not available in our catalog.
 
 Order record
 - Booked: 10000 x A4 paper, $450.00, delivery by 2025-04-11
-- Booked: 500 x Standard copy paper, $18.00, delivery by 2025-04-08
-Total charged: $468.00
+- Booked: 250000 x Standard copy paper, $9000.00, delivery by 2025-04-11
+Total charged: $9450.00
 Pricing: 10% bulk discount applied, because the order has 1,000 units or more."
-4,2025-04-05,45270.149999999994,4861.7,"Your order is booked for delivery on **April 9, 2025**, ahead of your April 15 need-by date.
+4,2025-04-05,46751.8,4886.699999999999,"Your order is booked:
 
-- **250 gsm cardstock:** 500 sheets at $0.30 per sheet — **$142.50**. The catalog does not specify the cardstock’s color or sheet size, and does not confirm the recycled-content specification.
-- **A4 paper:** 250 sheets at $0.05 per sheet — **$11.88**.
+500 sheets of 250 gsm cardstock — $142.50 total, delivery April 9, 2025.
+250 sheets of A4 paper — $11.88 total, delivery April 9, 2025.
 
-**Total: $154.38**, including a **5% bulk discount ($8.12)**. The discount applies to orders of 100 units or more; this order contains 750 units.
+Total: $154.38. A 5% bulk discount applies because the order meets the 100-unit threshold.
+
+The cardstock was matched to 250 gsm cardstock; recycled content and assorted colors could not be confirmed for the catalog match.
 
 Order record
 - Booked: 500 x 250 gsm cardstock, $142.50, delivery by 2025-04-09
 - Booked: 250 x A4 paper, $11.88, delivery by 2025-04-09
 Total charged: $154.38
 Pricing: 5% bulk discount applied, because the order has 100 units or more."
-5,2025-04-05,45361.649999999994,4766.7,"Your order has been booked. All items are scheduled to arrive before your April 15, 2025 deadline:
+5,2025-04-05,46780.3,4886.699999999999,"Your order is booked:
 
-- Colored paper, 500 sheets: $45.00; delivery April 5, 2025. The catalog did not specify paper size or color, so the requested 8.5"" × 11"" size and color options are not confirmed.
-- Cardstock, 300 sheets: $40.50; delivery April 5, 2025. The catalog did not specify color options, so the requested variety of colors is not confirmed.
-- Decorative adhesive tape (washi tape), 200 rolls: $36.00; delivery April 9, 2025. The catalog did not specify roll dimensions or designs/colors.
+Bright-colored paper — 500 sheets, $54.00; delivery April 9, 2025.
+250 gsm cardstock — 300 sheets, $81.00; delivery April 9, 2025.
+Decorative adhesive tape (washi tape) — 200 rolls, $36.00; delivery April 9, 2025.
 
-Total: $121.50. A 10% bulk discount was applied because the order includes 1,000 units, meeting the 1,000-unit discount threshold.
+Total: $171.00. A 10% bulk discount applies because the order includes 1,000 units, meeting the discount threshold.
+
+The catalog match for the colored paper does not explicitly confirm the requested 8.5"" × 11"" size. The cardstock match specifies 250 gsm, and the catalog information did not confirm the requested color options.
 
 Order record
-- Booked: 500 x Colored paper, $45.00, delivery by 2025-04-05
-- Booked: 300 x Cardstock, $40.50, delivery by 2025-04-05
+- Booked: 500 x Bright-colored paper, $54.00, delivery by 2025-04-09
+- Booked: 300 x 250 gsm cardstock, $81.00, delivery by 2025-04-09
 - Booked: 200 x Decorative adhesive tape (washi tape), $36.00, delivery by 2025-04-09
-Total charged: $121.50
+Total charged: $171.00
 Pricing: 10% bulk discount applied, because the order has 1,000 units or more."
-6,2025-04-06,45361.649999999994,4766.7,"I’m unable to complete the order because the required quote was not created or passed through, so restocking and booking could not be performed. No items are confirmed as ordered. The catalog matches did not specify colors or sizes; the requested color selections and paper sizes therefore remain unconfirmed. The earlier inventory check indicated expected availability by 2025-04-15, but without a valid quote I can’t confirm delivery.
+6,2025-04-06,46814.350000000006,4856.7,"Your order has been booked. Construction paper: 500 sheets at $0.07 per sheet, $31.50, delivery April 10, 2025. Standard copy paper: 300 sheets at $0.04 per sheet, $10.80, delivery April 10, 2025. Cardstock: 200 sheets at $0.15 per sheet, $27.00, delivery April 6, 2025. Total: $69.30 after a 10% bulk discount; the 1,000 sheets ordered meet the 1,000-unit threshold. All items are scheduled to arrive by April 15, 2025.
 
 Order record
-No items were booked."
-7,2025-04-07,45737.7,4389.3,"Your order has been booked. Delivery is scheduled by April 15, 2025, for all items:
+- Booked: 500 x Construction paper, $31.50, delivery by 2025-04-10
+- Booked: 300 x Standard copy paper, $10.80, delivery by 2025-04-10
+- Booked: 200 x Cardstock, $27.00, delivery by 2025-04-06
+Total charged: $69.30
+Pricing: 10% bulk discount applied, because the order has 1,000 units or more."
+7,2025-04-07,47211.4,4449.3,"Your order has been booked for delivery by April 15, 2025:
 
-- Glossy paper — 500 sheets at $0.20 each; $90.00; delivery April 11, 2025. The catalog listing does not specify A4 size.
-- Matte paper — 1,000 sheets at $0.18 each; $162.00; delivery April 11, 2025. The catalog listing does not specify A3 size.
-- Large poster paper (24 × 36 inches) — 300 units at $1.00 each; $270.00; delivery April 7, 2025. This is cataloged as poster paper, not poster board.
-- Heavyweight paper — 200 sheets at $0.20 each; $36.00; delivery April 11, 2025. This catalog item is paper, not specifically cardstock.
+Glossy paper — 500 sheets: $90.00, delivery April 11, 2025
+Matte paper — 1,000 sheets: $162.00, delivery April 11, 2025
+Large poster paper (24 × 36 inches) — 300 items: $270.00, delivery April 7, 2025
+Cardstock — 200 sheets: $27.00, delivery April 7, 2025
 
-Total: $558.00. The 10% bulk discount applies because the order meets the 1,000-unit threshold.
+Total: $549.00. A 10% bulk discount was applied because the order meets the 1,000-unit discount threshold.
+
+Please note: the catalog match does not confirm that the glossy paper is A4, that the 24 × 36-inch poster paper is board rather than paper, or that the cardstock is heavyweight.
 
 Order record
 - Booked: 500 x Glossy paper, $90.00, delivery by 2025-04-11
 - Booked: 1000 x Matte paper, $162.00, delivery by 2025-04-11
 - Booked: 300 x Large poster paper (24x36 inches), $270.00, delivery by 2025-04-07
-- Booked: 200 x Heavyweight paper, $36.00, delivery by 2025-04-11
-Total charged: $558.00
+- Booked: 200 x Cardstock, $27.00, delivery by 2025-04-07
+Total charged: $549.00
 Pricing: 10% bulk discount applied, because the order has 1,000 units or more."
-8,2025-04-07,45859.799999999996,4370.499999999999,"Your order is booked for delivery by April 15, 2025:
+8,2025-04-07,47378.5,4370.499999999999,"Your order has been booked. Delivery is scheduled by April 15, 2025.
 
-- Glossy paper — 500 sheets at $0.20 each; delivery April 11: $90.00
-- Matte paper — 1,000 sheets at $0.18 each; delivery April 11: $162.00
-- Colored paper — 2,000 sheets at $0.10 each; delivery April 14: $180.00
-- Recycled paper — 3,000 sheets at $0.08 each; delivery April 14: $216.00
+Glossy paper — 500 sheets at $0.20 each: $90.00; delivery April 11, 2025.
+Matte paper — 1,000 sheets at $0.18 each: $162.00; delivery April 11, 2025.
+Colored paper — 2,000 sheets at $0.10 each: $180.00; delivery April 14, 2025.
+Recycled paper — 3,000 sheets at $0.08 each: $216.00; delivery April 14, 2025.
 
-Total: $648.00. The 10% bulk discount applies because the order meets the 1,000-unit discount threshold.
+Total: $648.00, including a 10% bulk discount. The discount applies because the order meets the 1,000-unit threshold.
 
-Please note that the catalog listings do not specify the requested A4 size for glossy or recycled paper, the A5 size or color for colored paper, or a size for matte paper.
+The catalog matches did not specify A4/A5 sizes, so the requested sizes could not be verified.
 
 Order record
 - Booked: 500 x Glossy paper, $90.00, delivery by 2025-04-11
@@ -107,41 +114,32 @@ Order record
 - Booked: 3000 x Recycled paper, $216.00, delivery by 2025-04-14
 Total charged: $648.00
 Pricing: 10% bulk discount applied, because the order has 1,000 units or more."
-9,2025-04-07,45864.299999999996,4370.499999999999,"Your order is booked. The 5% bulk discount applied because the order reached the 100-unit threshold.
+9,2025-04-07,47382.5,4370.499999999999,"Your order is booked for 100 units of Glossy paper at $19.00, scheduled for delivery on April 8, 2025. The price includes a 5% bulk discount because the quantity is 100 units or more (list-price total $20.00).
 
-- Glossy paper — 100 sheets: $19.00; delivery April 8, 2025. The catalog listing does not specify A3 size.
-- Envelopes — 50 catalog units: $2.38; delivery April 8, 2025. The catalog listing does not specify 100% recycled kraft material, and the catalog unit-to-packet equivalence is unconfirmed.
-
-Total: $21.38.
-
-The 200 sheets of A4 paper were not included because the earliest delivery date is April 11, 2025, after your April 10 deadline. The catalog listing does not specify white color.
+The 200 sheets of A4 paper could not be included because the earliest delivery is April 11, after your April 10 deadline. The envelopes could not be assessed or ordered because the number of envelopes in each packet is unspecified.
 
 Order record
 - Booked: 100 x Glossy paper, $19.00, delivery by 2025-04-08
-- Booked: 50 x Envelopes, $2.38, delivery by 2025-04-08
-Total charged: $21.38
+Total charged: $19.00
 Pricing: 5% bulk discount applied, because the order has 100 units or more.
-- Not filled: A4 paper. 200 units could arrive on 2025-04-11 at the earliest, which is after the requested date of 2025-04-10."
-13,2025-04-08,45887.17999999999,4347.999999999999,"Your order is booked for delivery on April 8, 2025:
+- Not filled: A4 paper. 200 units could arrive on 2025-04-11 at the earliest, which is after the requested date of 2025-04-10.
+- Not filled: Envelopes. We sell this item singly and need to know how many are in each pack."
+13,2025-04-08,47405.380000000005,4347.999999999999,"Order booked: 200 sheets of Cardstock for $28.50, scheduled for delivery on 2025-04-08. The total includes a 5% bulk discount, which applies to orders of 100 units or more.
 
-- Cardstock: 200 sheets — $28.50 total ($0.15 per sheet).
-
-The total is $28.50. A 5% bulk discount applies because the order meets the 100-unit threshold.
-
-The 500 sheets of A4 paper were not included: the earliest delivery for the full quantity is April 12, 2025, after your April 10 deadline. The cardstock match is general cardstock; no specific size, weight, or color was specified in the catalog.
+The 500 sheets of A4 paper could not be delivered by your requested date; the earliest delivery for the full quantity is 2025-04-12.
 
 Order record
 - Booked: 200 x Cardstock, $28.50, delivery by 2025-04-08
 Total charged: $28.50
 Pricing: 5% bulk discount applied, because the order has 100 units or more.
 - Not filled: A4 paper. 500 units could arrive on 2025-04-12 at the earliest, which is after the requested date of 2025-04-10."
-12,2025-04-08,45897.579999999994,4347.999999999999,"Your order has been booked:
+12,2025-04-08,47415.78,4347.999999999999,"Your order is booked:
 
-- Cardstock — 200 sheets at $0.15 each; $28.50; delivery April 12, 2025. The catalog item does not specify color, so a particular cardstock color isn’t confirmed.
-- Standard copy paper — 500 sheets at $0.04 each; $19.00; delivery April 12, 2025.
-- Paper napkins — 100 units at $0.02 each; $1.90; delivery April 9, 2025. The catalog item does not specify size or pack size.
+Cardstock — 200 sheets at $0.15 per sheet: $28.50, delivery April 12, 2025.
+Standard copy paper — 500 sheets at $0.04 per sheet: $19.00, delivery April 12, 2025.
+Paper napkins — 100 items at $0.02 per item: $1.90, delivery April 9, 2025.
 
-Total: $49.40. A 5% bulk discount was applied because the order reaches the 100-unit discount threshold. All items are scheduled to arrive by April 15, 2025.
+Total: $49.40 after a 5% bulk discount. The discount applies because the order has at least 100 units. All items are scheduled to arrive by April 15, 2025. The cardstock match is generic; its color could not be confirmed.
 
 Order record
 - Booked: 200 x Cardstock, $28.50, delivery by 2025-04-12
@@ -149,33 +147,36 @@ Order record
 - Booked: 100 x Paper napkins, $1.90, delivery by 2025-04-09
 Total charged: $49.40
 Pricing: 5% bulk discount applied, because the order has 100 units or more."
-10,2025-04-08,45926.579999999994,4347.999999999999,"Your order is booked:
+10,2025-04-08,47453.78,4347.999999999999,"Your order has been booked:
 
-- Glossy paper — 500 sheets at $0.20 per sheet ($95.00), delivery April 12, 2025. The catalog item does not specify a size or color.
-- Cardstock — 300 sheets at $0.15 per sheet ($42.75), delivery April 12, 2025. The catalog item does not specify a size or color.
+Glossy paper — 500 sheets: $95.00, delivery April 12, 2025.
+250 gsm cardstock — 300 sheets: $85.50, delivery April 12, 2025.
 
-Total: $137.75. A 5% bulk discount was applied because the order includes 100 or more units. Both items are scheduled to arrive before your April 15, 2025 need-by date.
+Total: $180.50. The order qualifies for a 5% bulk discount because it contains 800 units; the discount begins at 100 units. Both items are scheduled to arrive before your April 15, 2025 deadline.
 
 Order record
 - Booked: 500 x Glossy paper, $95.00, delivery by 2025-04-12
-- Booked: 300 x Cardstock, $42.75, delivery by 2025-04-12
-Total charged: $137.75
+- Booked: 300 x 250 gsm cardstock, $85.50, delivery by 2025-04-12
+Total charged: $180.50
 Pricing: 5% bulk discount applied, because the order has 100 units or more."
-11,2025-04-08,45957.38,4347.999999999999,"Your order is booked for delivery on **April 12, 2025**, ahead of your April 15 need-by date:
+11,2025-04-08,47484.58,4347.999999999999,"Your order is booked:
 
-- **Glossy paper** — 500 sheets: **$95.00**
-- **Matte paper** — 300 sheets: **$51.30**
+Glossy paper — 500 sheets: $95.00; delivery April 12, 2025.
+Matte paper — 300 sheets: $51.30; delivery April 12, 2025.
+Total: $146.30.
 
-**Total: $146.30.** A **5% bulk discount** was applied because the order totals 800 sheets, and the discount starts at 100 units. Please note that the catalog items do not specify paper size, so the booking confirms Glossy paper and Matte paper, but not specifically A3 or A4.
+A 5% bulk discount ($7.70) applies because the order meets the 100-unit threshold. Both items are expected before your April 15 need-by date.
+
+The catalog matches do not explicitly specify the requested A3 and A4 sizes, so those sizes could not be confirmed.
 
 Order record
 - Booked: 500 x Glossy paper, $95.00, delivery by 2025-04-12
 - Booked: 300 x Matte paper, $51.30, delivery by 2025-04-12
 Total charged: $146.30
 Pricing: 5% bulk discount applied, because the order has 100 units or more."
-14,2025-04-09,45972.38,4347.999999999999,"Your order was booked for 500 sheets of Cardstock at $71.25 total, with delivery scheduled for April 13, 2025. This includes a 5% bulk discount, which applies to orders of 100 units or more.
+14,2025-04-09,47499.58,4347.999999999999,"We booked 500 sheets of Cardstock for $71.25, with delivery estimated for April 13, 2025. The 5% bulk discount applies because the order is for at least 100 units. The total is $71.25.
 
-The 5,000 sheets of A4 paper and 2,000 sheets of poster paper could not be supplied by your April 15 deadline; the earliest delivery indicated for each was April 16, 2025. The A4 match was generic A4 paper, with no separate high-quality specification. The poster paper match did not specify size or confirm availability of the requested colors. The cardstock listing was generic and did not specify weight or grade.
+The 5,000 sheets of A4 paper and 2,000 sheets of poster paper could not be delivered by your April 15, 2025 deadline. The earliest delivery for both is April 16, 2025. The catalog match for poster paper does not specify the requested variety of colors.
 
 Order record
 - Booked: 500 x Cardstock, $71.25, delivery by 2025-04-13
@@ -183,22 +184,15 @@ Total charged: $71.25
 Pricing: 5% bulk discount applied, because the order has 100 units or more.
 - Not filled: A4 paper. 5000 units could arrive on 2025-04-16 at the earliest, which is after the requested date of 2025-04-15.
 - Not filled: Poster paper. 2000 units could arrive on 2025-04-16 at the earliest, which is after the requested date of 2025-04-15."
-15,2025-04-12,45922.95,4413.900000000001,"I’m sorry, but none of the requested supplies can be delivered by April 15, 2025.
-
-- **A4 paper:** 10,000 sheets requested. The catalog match is A4 paper, but its color isn’t specified, so white cannot be confirmed. The full quantity is earliest available **April 19, 2025**.
-- **Colored paper:** 5,000 sheets requested. The catalog item doesn’t specify A3 size or an assorted-color selection, so those requirements can’t be confirmed. The full quantity is earliest available **April 19, 2025**.
-- **Cardboard for signage:** 500 reams requested. Cardboard is not sold. Cardstock is a different product and is not being substituted.
-
-No items have been booked. If you can accept delivery after April 15 or clarify acceptable product alternatives, we can help with a revised order.
+15,2025-04-12,47450.15,4413.900000000001,"We’re unable to deliver any of the requested quantities by April 15, 2025. The closest catalog matches for A4 paper and colored paper would arrive no earlier than April 19, 2025, so they miss your deadline. The catalog does not confirm that the A4 paper is white or that the colored paper is A3 and assorted colors. Cardboard for signage is not available in our catalog.
 
 Order record
 No items were booked.
 - Not filled: A4 paper. 10000 units could arrive on 2025-04-19 at the earliest, which is after the requested date of 2025-04-15.
-- Not filled: Colored paper. 5000 units could arrive on 2025-04-19 at the earliest, which is after the requested date of 2025-04-15.
-- Not filled: Cardstock. 250000 units could arrive on 2025-04-19 at the earliest, which is after the requested date of 2025-04-15."
-16,2025-04-13,45927.95,4413.900000000001,"We booked 100 sheets of Poster paper for $23.75, including the 5% bulk discount (applies to orders of 100 units or more). It is scheduled for delivery on April 14, 2025.
+- Not filled: Colored paper. 5000 units could arrive on 2025-04-19 at the earliest, which is after the requested date of 2025-04-15."
+16,2025-04-13,47455.15,4413.900000000001,"We booked 100 sheets of Poster paper for $23.75 total ($0.25 per sheet), with delivery scheduled for 2025-04-14. A 5% bulk discount applies because the order quantity reaches the 100-unit threshold.
 
-The other requested items could not be delivered by your April 15 deadline: 500 sheets of A4 paper are earliest available April 17, and 200 sheets of Construction paper are earliest available April 17. The catalog match for Construction paper does not specify color, and the Poster paper match does not specify board weight or size.
+The remaining items could not be delivered by your 2025-04-15 deadline: 500 sheets of A4 paper and 200 sheets of construction paper are each earliest available on 2025-04-17. The color of the construction paper could not be confirmed. Poster paper was the closest catalog match for poster board, but the catalog does not confirm it is poster board.
 
 Order record
 - Booked: 100 x Poster paper, $23.75, delivery by 2025-04-14
@@ -206,13 +200,11 @@ Total charged: $23.75
 Pricing: 5% bulk discount applied, because the order has 100 units or more.
 - Not filled: A4 paper. 500 units could arrive on 2025-04-17 at the earliest, which is after the requested date of 2025-04-15.
 - Not filled: Construction paper. 200 units could arrive on 2025-04-17 at the earliest, which is after the requested date of 2025-04-15."
-17,2025-04-14,45975.45,4363.900000000001,"Your order was booked for 500 paper plates at $0.10 each, totaling $47.50 after a 5% bulk discount (orders of 100 units or more qualify). Delivery is scheduled for April 14, 2025.
+17,2025-04-14,47502.65,4363.900000000001,"We booked 500 paper plates for $47.50, with delivery scheduled for April 14, 2025. The price is $0.10 per item before the 5% bulk discount, which applies to orders of 100 or more units.
 
-The catalog does not specify that the plates are biodegradable, so that feature cannot be confirmed. The remaining requested items were not filled by the April 15, 2025 deadline:
-- 1,000 sheets of A4 white printer paper: earliest delivery April 18; catalog does not specify white.
-- 500 sheets of A3 assorted-color paper: earliest delivery April 18; the catalog match does not specify A3 size or assorted colors.
-- 2,000 white table napkins: earliest delivery April 21; catalog does not specify white.
-- 1,000 biodegradable paper cups: earliest delivery April 18; catalog does not specify biodegradable material.
+The other requested supplies could not be delivered by April 15, 2025: 1,000 sheets of A4 white printer paper and 500 sheets of A3 colored paper (earliest delivery April 18); 1,000 biodegradable paper cups (earliest April 18); and 2,000 white table napkins (earliest April 21).
+
+The catalog matches did not confirm the requested colors or biodegradable material for these products.
 
 Order record
 - Booked: 500 x Paper plates, $47.50, delivery by 2025-04-14
@@ -222,9 +214,9 @@ Pricing: 5% bulk discount applied, because the order has 100 units or more.
 - Not filled: Colored paper. 500 units could arrive on 2025-04-18 at the earliest, which is after the requested date of 2025-04-15.
 - Not filled: Paper napkins. 2000 units could arrive on 2025-04-21 at the earliest, which is after the requested date of 2025-04-15.
 - Not filled: Paper cups. 1000 units could arrive on 2025-04-18 at the earliest, which is after the requested date of 2025-04-15."
-18,2025-04-14,45990.17,4349.599999999999,"We booked 200 sheets of Colored paper for $19.00, with delivery confirmed for April 15, 2025. The price is $0.10 per sheet before the 5% bulk discount; the discount applies to orders of 100 units or more.
+18,2025-04-14,47517.37,4349.599999999999,"Your order is booked for 200 sheets of Colored paper for $19.00, with delivery on April 15, 2025. The 5% bulk discount applies because the order reaches the 100-unit minimum.
 
-The 500 sheets of Cardstock and 1,000 sheets of Standard copy paper could not be delivered by your April 15 need-by date. Their earliest delivery date is April 18, 2025. The catalog does not specify the cardstock’s quality or color, or the colored paper’s assorted-color mix.
+The 500 sheets of high-quality white cardstock and 1,000 sheets of standard printing paper could not be delivered by April 15; their earliest reported delivery date is April 18, 2025. The catalog match did not confirm a white cardstock specification or an assorted-color selection, so those requested attributes could not be verified.
 
 Order record
 - Booked: 200 x Colored paper, $19.00, delivery by 2025-04-15
@@ -232,13 +224,9 @@ Total charged: $19.00
 Pricing: 5% bulk discount applied, because the order has 100 units or more.
 - Not filled: Cardstock. 500 units could arrive on 2025-04-18 at the earliest, which is after the requested date of 2025-04-15.
 - Not filled: Standard copy paper. 1000 units could arrive on 2025-04-18 at the earliest, which is after the requested date of 2025-04-15."
-19,2025-04-15,46029.32,4327.400000000001,"Your order is booked for delivery by April 20, 2025:
+19,2025-04-15,47556.520000000004,4327.400000000001,"Your order has been booked for 1,000 sheets of Cardstock at $135.00 total, with delivery scheduled for April 19, 2025. This includes a 10% bulk discount, which applies to orders of 1,000 units or more.
 
-- Cardstock: 1,000 sheets — $135.00, delivery April 19, 2025. The 10% bulk discount applies because the order is 1,000 sheets, the qualifying quantity.
-
-Total: $135.00.
-
-The catalog description does not specify assorted colors. The 2,000 sheets of A4 glossy paper and 1,500 sheets of A3 matte paper were not included because their earliest full-quantity delivery date is April 22, 2025, after your requested date. The catalog descriptions do not specify A4 size for glossy paper or A3 size for matte paper.
+The 2,000 sheets of glossy paper and 1,500 sheets of matte paper could not be supplied by your April 20 deadline; their earliest delivery is April 22, 2025. The catalog match did not confirm the requested A4 and A3 sizes, respectively. The catalog also did not confirm that the Cardstock is available in assorted colors.
 
 Order record
 - Booked: 1000 x Cardstock, $135.00, delivery by 2025-04-19
@@ -246,11 +234,15 @@ Total charged: $135.00
 Pricing: 10% bulk discount applied, because the order has 1,000 units or more.
 - Not filled: Glossy paper. 2000 units could arrive on 2025-04-22 at the earliest, which is after the requested date of 2025-04-20.
 - Not filled: Matte paper. 1500 units could arrive on 2025-04-22 at the earliest, which is after the requested date of 2025-04-20."
-20,2025-04-17,46029.32,4327.400000000001,"I can arrange the 5,000 Flyers; they are not currently in stock, but can be restocked with estimated delivery on 2025-04-24, ahead of your 2025-05-15 deadline. The catalog item “Flyers” does not specify a size or color.
+20,2025-04-17,47744.020000000004,4327.400000000001,"Your order is booked:
+Flyers — 5,000 items at $0.15 each; $675.00; delivery 2025-04-24.
+Poster paper — 2,000 units at $0.25 each; $450.00; delivery 2025-04-24.
+Total: $1,125.00. The 10% bulk discount applies because the order meets the 1,000-unit threshold.
 
-Before I can price or place the order, please confirm which poster option you want: generic Poster paper, 220 gsm poster paper, or Large poster paper (24 × 36 inches). The first two options are currently out of stock and estimated to arrive 2025-04-24. Tickets are not available in our catalog, so I can’t fulfill the 10,000-ticket request.
-
-No order has been placed yet; please confirm the poster specification to proceed.
+Tickets — 10,000 could not be filled because tickets are not available in our catalog. We couldn’t match a specific poster size or weight from your request, so we used general Poster paper.
 
 Order record
-No items were booked."
+- Booked: 5000 x Flyers, $675.00, delivery by 2025-04-24
+- Booked: 2000 x Poster paper, $450.00, delivery by 2025-04-24
+Total charged: $1125.00
+Pricing: 10% bulk discount applied, because the order has 1,000 units or more."
