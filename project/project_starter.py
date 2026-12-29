@@ -611,14 +611,16 @@ BULK_DISCOUNT_TIERS = [(1000, 0.10), (100, 0.05)]  # (minimum units in the order
 ITEM_SYNONYMS = {
     "printer": "copy", "printing": "copy", "streamer": "streamers", "colorful": "colored",
     "heavy": "heavyweight", "napkin": "napkins", "posters": "poster", "cups": "cup", "plates": "plate",
+    "plain": "copy", "cardstocks": "cardstock", "envelope": "envelopes", "flyer": "flyers",
 }
+UNITS_PER_MEASURE = {"sheet": 1, "item": 1, "ream": 500}
 ALL_DATES = "9999-12-31"  # cutoff that includes restocks still on their way
 
 CATALOG = {item["item_name"]: item for item in paper_supplies}
 
 # The shared order record. Quotes are kept here, in code, so that the prices a
 # customer is charged are the calculated ones and not numbers retyped by a model.
-order_record = {"request_date": None, "quotes": {}, "refused": {}}
+order_record = {"request_date": None, "checked": {}, "quotes": {}, "refused": {}, "reminded": False}
 
 
 class NoStopOpenAIServerModel(OpenAIServerModel):
@@ -652,8 +654,10 @@ def build_model() -> NoStopOpenAIServerModel:
 def start_order_record(request_date: str = None) -> None:
     """Clear the shared order record before a new customer request."""
     order_record["request_date"] = request_date
+    order_record["checked"] = {}  # item name -> list of (units, can it be delivered in time)
     order_record["quotes"] = {}
-    order_record["refused"] = {}  # item name -> reason it cannot be delivered in time
+    order_record["refused"] = {}  # item name -> reason it cannot be delivered
+    order_record["reminded"] = False  # whether the Order Desk was already asked to finish the order
 
 
 def validate_item(item_name: str) -> None:
@@ -667,6 +671,14 @@ def validate_quantity(quantity: int) -> None:
     """Raise unless `quantity` is a positive whole number."""
     if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
         raise ValueError("Quantity must be a positive whole number of units.")
+
+
+def convert_to_units(quantity: int, measure: str) -> int:
+    """Convert a quantity in the customer's measure to catalog units (one sheet or one item)."""
+    validate_quantity(quantity)
+    if measure not in UNITS_PER_MEASURE:
+        raise ValueError(f"measure must be one of {list(UNITS_PER_MEASURE)} or 'pack'.")
+    return quantity * UNITS_PER_MEASURE[measure]
 
 
 def validate_request_date(request_date: str) -> None:
@@ -721,6 +733,15 @@ def refuse_late_line(item_name: str, quantity: int, delivery_date: str, need_by_
     return reason
 
 
+def deliverable_items() -> Dict[str, List[int]]:
+    """Items, with units, that the inventory check found can be delivered in time."""
+    return {
+        item: [units for units, deliverable in checks if deliverable]
+        for item, checks in order_record["checked"].items()
+        if any(deliverable for _, deliverable in checks)
+    }
+
+
 def merge_order_lines(items: List[Dict]) -> Dict[str, int]:
     """Validate order lines and add up repeated items, so each is checked against stock once."""
     if not items:
@@ -729,6 +750,12 @@ def merge_order_lines(items: List[Dict]) -> Dict[str, int]:
     for line in items:
         validate_item(line.get("item_name", ""))
         validate_quantity(line.get("quantity"))
+        checked = [units for units, _ in order_record["checked"].get(line["item_name"], [])]
+        if line["quantity"] not in checked:
+            raise ValueError(
+                f"{line['item_name']}: the inventory check covered {checked or 'no'} units, "
+                f"not {line['quantity']}. Use the units from the inventory check."
+            )
         quantities[line["item_name"]] = quantities.get(line["item_name"], 0) + line["quantity"]
     return quantities
 
@@ -810,7 +837,7 @@ def get_quote(quote_id: str) -> Dict:
 def match_item(description: str) -> str:
     """Find the catalog items closest to a customer's wording, best match first.
 
-    The result is a list of candidates, not a decision. The product may not be sold at all.
+    An empty result means that the product is not sold.
 
     Args:
         description: The customer's wording for one item, such as "heavy cardstock (white)".
@@ -819,15 +846,17 @@ def match_item(description: str) -> str:
         words = re.findall(r"[a-z0-9]+", value.lower())
         return {ITEM_SYNONYMS.get(word, word) for word in words}
 
-    wanted = words_of(description)
+    # "paper" is in most names, so sharing only that word or a filler word is not a match.
+    wanted = words_of(description) - {"paper", "of", "with", "for", "and", "in"}
 
     def score(name):
-        words = words_of(name)
-        # "paper" is in most names, so it only breaks ties between better matches.
-        shared = len((wanted & words) - {"paper"}) + 0.1 * ("paper" in wanted & words)
-        return shared + difflib.SequenceMatcher(None, description.lower(), name.lower()).ratio()
+        similarity = difflib.SequenceMatcher(None, description.lower(), name.lower()).ratio()
+        return len(wanted & words_of(name)) + similarity
 
-    best = sorted(CATALOG, key=score, reverse=True)[:6]
+    candidates = [name for name in CATALOG if wanted & words_of(name)]
+    if not candidates:
+        return "No catalog item matches. Report this product as not sold."
+    best = sorted(candidates, key=score, reverse=True)[:6]
     return json.dumps([{"item_name": name, "unit_price": CATALOG[name]["unit_price"]} for name in best])
 
 
@@ -844,28 +873,36 @@ def list_inventory(request_date: str) -> str:
 
 
 @tool
-def check_stock(item_name: str, quantity: int, request_date: str, need_by_date: str) -> str:
+def check_stock(item_name: str, quantity: int, measure: str, request_date: str, need_by_date: str) -> str:
     """Check whether a quantity of one item can be delivered by the need-by date.
 
     Args:
         item_name: Exact catalog name.
-        quantity: Units needed. Paper is counted in sheets; one ream is 500 sheets.
+        quantity: The number the customer wrote, without converting it.
+        measure: What the customer counts in: "sheet", "ream", "item" (one plate, roll, card, flyer)
+            or "pack" (packets, packs and boxes).
         request_date: Date of the customer request, YYYY-MM-DD.
         need_by_date: Date the customer needs delivery, YYYY-MM-DD, or an empty string if none was given.
     """
     validate_item(item_name)
-    validate_quantity(quantity)
     validate_request_date(request_date)
     validate_need_by_date(need_by_date)
+    if measure == "pack":
+        reason = "We sell this item singly and need to know how many are in each pack"
+        order_record["refused"][item_name] = reason
+        return json.dumps({"item_name": item_name, "status": "not_possible", "reason": reason})
+    quantity = convert_to_units(quantity, measure)
     stock = get_stock_level(item_name, request_date)
     plan = plan_line(item_name, quantity, request_date, need_by_date)
     result = {
         "item_name": item_name,
-        "quantity": quantity,
+        "units_needed": quantity,
         "units_in_stock": int(stock["current_stock"].iloc[0]),
         **plan,
     }
-    if plan["status"] == "not_possible":
+    deliverable = plan["status"] != "not_possible"
+    order_record["checked"].setdefault(item_name, []).append((quantity, deliverable))
+    if not deliverable:
         result["reason"] = refuse_late_line(item_name, quantity, plan["delivery_date"], need_by_date)
     return json.dumps(result)
 
@@ -946,7 +983,8 @@ def price_order(items: list[dict], request_date: str, need_by_date: str) -> str:
     Lines that cannot be delivered by the need-by date are left out and listed as not_quoted.
 
     Args:
-        items: Order lines, each like {"item_name": "A4 paper", "quantity": 500}, with exact catalog names.
+        items: Order lines, each like {"item_name": "A4 paper", "quantity": 500}, with exact catalog names
+            and the units_needed from the inventory check.
         request_date: Date of the customer request, YYYY-MM-DD.
         need_by_date: Date the customer needs delivery, YYYY-MM-DD, or an empty string if none was given.
     """
@@ -1009,6 +1047,9 @@ def record_sale(quote_id: str) -> str:
     if any(other["booked"] for other in order_record["quotes"].values()):
         raise ValueError("Another quote for this customer request is already booked.")
 
+    if not quote["restocked"]:
+        raise ValueError(f"The inventory agent must restock for {quote_id} before it can be booked.")
+
     booked, not_booked = [], []
     for line in quote["lines"]:
         if units_in_stock(line["item_name"], quote["request_date"]) < line["quantity"]:
@@ -1052,12 +1093,13 @@ When asked to check an order:
    - Match on the product. Ignore color, and treat a size as covered when the catalog item names no size
      (A3 matte paper is "Matte paper"). Plain printer or copy paper is "A4 paper" when A4 is asked for,
      otherwise "Standard copy paper".
-   - If an item names a size the catalog does not sell (plain A3 paper), or a product it does not sell
-     (balloons, tickets, cardboard), report it as "not sold". Never substitute a different product.
-   - Convert reams to sheets: 1 ream = 500 sheets. If a pack or box size is unknown, report it as
-     "pack size needed" and do not guess.
-2. Call check_stock once for each matched item.
-3. Report each line with the customer's wording, exact catalog name, units, status and delivery date.
+   - If several items fit, choose the closest one yourself and say which. Do not ask the customer.
+   - If match_item finds nothing, or only a different product, report the item as "not sold". Do not
+     check stock for a substitute.
+2. Call check_stock once for each matched item, with the customer's own number and measure. The tool
+   converts reams to sheets.
+3. Report each line with the customer's wording, exact catalog name, units_needed, status, delivery date
+   and any reason.
 
 When asked to restock for a quote id, call order_restock with that id and report the result.
 For a general question about what is in stock, call list_inventory.
@@ -1084,7 +1126,9 @@ Report a sale only if record_sale confirms it."""
 
 ORDER_DESK_INSTRUCTIONS = """You run the order desk of the Munder Difflin paper company. You coordinate three
 specialists and write the reply to the customer. The specialists cannot see the customer's message or each
-other's reports, so put everything they need in the task: items, units, request date and need-by date as YYYY-MM-DD.
+other's reports, so put everything they need in the task: items, quantities, request date and need-by date as YYYY-MM-DD.
+Give the inventory agent the customer's own quantities and measures, such as "500 reams" or "50 packets".
+Give the quote agent the units_needed that the inventory agent reported.
 
 For an order, work through these steps in sequence, one specialist at a time:
 1. inventory_agent: check every requested item.
@@ -1094,13 +1138,37 @@ For an order, work through these steps in sequence, one specialist at a time:
 5. final_answer: the reply to the customer.
 
 A customer who places an order has accepted our list prices less the bulk discount, so book it without asking.
+Customers cannot answer questions. Never ask them to confirm or choose. Book what can be filled and explain the rest.
 If no line can be filled, skip steps 2 to 4. If the customer asks only about stock, use step 1 and reply.
 If the customer asks only for a quote, use steps 1 and 2 and reply without booking.
 
-The reply is plain text. Include each booked item with units, price and delivery date, the total, and the
+The reply is plain text without Markdown. Include each booked item with units, price and delivery date, the total, and the
 discount and why it applies, or the quantity at which a discount starts. For each item that was not filled, give the reason and, where possible, the earliest
-delivery date. Mention a size or color that the catalog item does not specify. Never mention cash balances, supplier costs,
-margins, stock values, internal errors or the names of agents and tools."""
+delivery date. If a size, color or material could not be matched, say so in one
+short sentence for the whole order. Never mention cash balances, supplier costs,
+margins, stock values, quote ids, internal steps or errors or the names of agents and tools."""
+
+
+def check_quote_was_made(final_answer: str, memory, agent=None) -> bool:
+    """Reject the quote agent's answer if a line can be delivered but no quote was saved."""
+    if order_record["quotes"] or not deliverable_items():
+        return True
+    raise ValueError(f"No quote was saved. Call price_order for: {deliverable_items()}.")
+
+
+def check_order_was_finished(final_answer: str, memory, agent=None) -> bool:
+    """Send the Order Desk back once if lines can be delivered but nothing was booked.
+
+    This happens only once per request, because a customer may want only a quote or stock information.
+    """
+    booked = any(quote["booked"] for quote in order_record["quotes"].values())
+    if booked or order_record["reminded"] or not deliverable_items():
+        return True
+    order_record["reminded"] = True
+    raise ValueError(
+        f"Nothing is booked, but these items can be delivered: {deliverable_items()}. If the customer placed "
+        "an order, finish the remaining steps. If they asked only for a quote or for stock, answer again."
+    )
 
 
 def build_order_desk(model) -> ToolCallingAgent:
@@ -1120,6 +1188,7 @@ def build_order_desk(model) -> ToolCallingAgent:
         description="Prices order lines with the bulk discount and returns a quote id.",
         tools=[search_past_quotes, price_order],
         instructions=QUOTE_INSTRUCTIONS,
+        final_answer_checks=[check_quote_was_made],
         max_steps=6,
         **shared,
     )
@@ -1137,7 +1206,8 @@ def build_order_desk(model) -> ToolCallingAgent:
         tools=[],
         managed_agents=[inventory_agent, quote_agent, fulfillment_agent],
         instructions=ORDER_DESK_INSTRUCTIONS,
-        max_steps=10,
+        final_answer_checks=[check_order_was_finished],
+        max_steps=12,
         **shared,
     )
 

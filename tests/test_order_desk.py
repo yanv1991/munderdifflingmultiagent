@@ -28,6 +28,9 @@ def fresh_database(tmp_path, monkeypatch):
 
 
 def quote(*lines, need_by="2025-04-15", day=DAY):
+    for name, quantity in lines:
+        if name in ps.CATALOG and quantity > 0:
+            ps.check_stock(name, quantity, "sheet", day, need_by)
     items = [{"item_name": name, "quantity": quantity} for name, quantity in lines]
     return json.loads(ps.price_order(items, day, need_by))
 
@@ -156,7 +159,7 @@ def test_order_passes_through_all_four_agents():
     model = ScriptedModel([
         ("inventory_agent", {"task": "check"}),
         ("match_item", {"description": "A4 white paper"}),
-        ("check_stock", {**line, **dates}),
+        ("check_stock", {**line, "measure": "sheet", **dates}),
         ("final_answer", {"answer": "restock"}),
         ("quote_agent", {"task": "price"}),
         ("search_past_quotes", {"search_terms": ["A4 paper"]}),
@@ -175,6 +178,51 @@ def test_order_passes_through_all_four_agents():
     assert reply.startswith("Thank you for your order.")
     assert "500 x A4 paper, $23.75, delivery by 2025-04-05" in reply
     assert "5% bulk discount applied" in reply
+
+
+def test_reams_and_packs():
+    checked = json.loads(ps.check_stock("Standard copy paper", 500, "ream", DAY, "2025-04-15"))
+    assert checked["units_needed"] == 250000
+    with pytest.raises(ValueError, match="250000"):
+        ps.price_order([{"item_name": "Standard copy paper", "quantity": 500}], DAY, "2025-04-15")
+    assert "how many" in ps.check_stock("Envelopes", 50, "pack", DAY, "2025-04-15")
+    assert "Not filled: Envelopes" in ps.booking_summary()
+
+
+@pytest.mark.parametrize("wording", ["balloons", "tickets", "cardboard for signage", "A3 paper"])
+def test_products_we_do_not_sell_have_no_match(wording):
+    assert "not sold" in ps.match_item(wording)
+
+
+def test_sale_needs_the_restock_step_first():
+    result = quote(("Cardstock", 100))
+    with pytest.raises(ValueError, match="restock"):
+        ps.record_sale(result["quote_id"])
+
+
+def test_unfinished_order_is_sent_back():
+    line = {"item_name": "Cardstock", "quantity": 100}
+    dates = {"request_date": DAY, "need_by_date": "2025-04-15"}
+    model = ScriptedModel([
+        ("inventory_agent", {"task": "check"}),
+        ("check_stock", {**line, "measure": "sheet", **dates}),
+        ("final_answer", {"answer": "in stock"}),
+        ("quote_agent", {"task": "price"}),
+        ("final_answer", {"answer": "no quote made"}),  # rejected: nothing was priced
+        ("price_order", {"items": [line], **dates}),
+        ("final_answer", {"answer": "Q1"}),
+        ("final_answer", {"answer": "Please confirm."}),  # rejected: nothing was booked
+        ("inventory_agent", {"task": "restock Q1"}),
+        ("order_restock", {"quote_id": "Q1"}),
+        ("final_answer", {"answer": "done"}),
+        ("fulfillment_agent", {"task": "book Q1"}),
+        ("record_sale", {"quote_id": "Q1"}),
+        ("final_answer", {"answer": "booked"}),
+        ("final_answer", {"answer": "Your order is booked."}),
+    ])
+    reply = ps.handle_customer_request(ps.build_order_desk(model), "100 sheets of cardstock", DAY)
+    assert reply.startswith("Your order is booked.")
+    assert "Total charged: $14.25" in reply
 
 
 def test_failed_model_call_is_reported_without_a_false_booking():

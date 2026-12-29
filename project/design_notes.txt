@@ -17,7 +17,7 @@ Order Desk (orchestrator)
   It has no database tools, so it cannot change stock or prices.
 
 Inventory agent
-  match_item          catalog names closest to the customer's wording
+  match_item          catalog names closest to the customer's wording, or "not sold"
   list_inventory      everything in stock on a date       get_all_inventory
   check_stock         can this line arrive in time?       get_stock_level, get_supplier_delivery_date
   get_delivery_date   arrival of a new supplier order     get_supplier_delivery_date
@@ -74,7 +74,11 @@ The model chooses, the code calculates.
 Agents pass a quote id, not prices.
   price_order saves the quote in a shared order record. Restocking and booking
   take only its id, so no agent can alter a price while passing it on.
-  A quote can be booked only once.
+  A quote can be booked only once, and only after the restock step.
+
+Agents cannot stop halfway.
+  The quote agent cannot finish without a quote if a line can be delivered. The
+  Order Desk is reminded once if it replies before booking such a line.
 
 The booking summary is written by code.
   Each reply ends with an "Order record" of what was really booked, the discount and
@@ -134,14 +138,43 @@ This writes test_results.csv. Never commit the .env file.
 
 8. EVALUATION
 
-TO DO: the sample requests have not been run with the course model yet, so there
-is no test_results.csv. Fill in this section from that file:
-  - how many of the 20 requests were filled fully, filled in part, or refused
-  - which requests changed the cash balance
-  - what worked well and what did not
+These results are in test_results.csv: one run of all 20 sample requests with
+gpt-6-luna. The code was improved after this run, as described below.
 
-So far, only automated tests have been run. They cover the tools, and one scripted
-order that passes through all four agents with a stand-in for the language model.
+  Filled in full      8   requests 1, 4, 5, 7, 8, 10, 11, 12
+  Filled in part      9   requests 2, 3, 9, 13, 14, 16, 17, 18, 19
+  Nothing booked      3   requests 6, 15, 20
+
+  Sales in 17 requests came to $2,824.46 and changed the cash balance each time.
+  Cash rose from $45,059.70 to $46,029.32 after paying for restocks.
+
+Strengths
+  - Prices and totals in the replies match the booked amounts in all 17 sales.
+  - Late items were refused with a reason and the earliest date. In request 14, the
+    system booked the cardstock but refused 5,000 sheets of A4 paper, because they
+    would arrive on April 16, one day after the deadline.
+  - Products we do not sell were not replaced. Balloons (request 2) and tickets
+    (request 20) were declined.
+  - Discounts were explained, for example "10% bulk discount applied, because the
+    order has 1,000 units or more".
+  - No reply revealed cash, supplier cost or margins.
+
+Weaknesses, and what was changed after this run
+  - Request 3 asked for 500 reams of printer paper and was charged for 500 sheets,
+    $18 instead of $9,000. The rule was only in a prompt. check_stock now takes the
+    customer's measure and converts it in code, and price_order accepts only the
+    units that were checked.
+  - Request 9 booked 50 packets of envelopes as 50 envelopes. Packs of unknown size
+    are now refused with that reason.
+  - Request 6 failed because the quote agent answered without saving a quote. Its
+    answer is now rejected until it has priced the lines that can be delivered.
+  - Request 20 asked the customer to choose a poster type, although a customer cannot
+    answer. The Order Desk is now told to pick the closest item, and is sent back
+    once if it stops while items can still be booked.
+  - Request 15 checked cardstock for a customer who wanted cardboard. match_item now
+    returns no match for products we do not sell.
+
+Automated tests cover each of these cases without using the course model.
 
 
 9. POSSIBLE IMPROVEMENTS
